@@ -162,13 +162,12 @@ main>.main+.grid,main>.prog+.grid{margin-top:14px}
 @media(min-width:900px) and (min-height:561px){
  body{font-size:16px}
  #app:has(#nav button){display:grid;grid-template:auto 1fr auto/212px minmax(0,1fr)}
- #app:has(#nav button)>header{grid-area:2/2;place-self:start end;z-index:4;height:76px;padding:0 32px 0 0;background:none;border:0;gap:8px}
- #app:has(#nav button)>header strong{display:none}
+ #app:has(#nav button)>header{display:none}
  #net{grid-area:1/2}#foot{grid-area:3/2}
- .hb{min-height:40px;min-width:40px;border-radius:10px;font-size:15px;padding:0 14px 0 10px}.hb svg{width:19px;height:19px}.hb.undo{padding:0 14px 0 10px;border-width:1px}
+ .hb{min-height:40px;min-width:40px;border-radius:10px;font-size:15px;padding:0 14px 0 10px}.hb svg{width:19px;height:19px}
  .hb[aria-label]{padding:0;color:var(--soft)}
- header.u .hb.undo{padding:0 14px 0 10px;gap:6px}header .hb.dark,header .hb[aria-label]{display:none}nav .desk{display:flex}nav button:not(.desk)+.desk{margin-top:18px}
- .hb:hover{background:#edebe9}.hb.undo:hover{background:#f3e3e2}
+ nav .desk{display:flex}nav button:not(.desk)+.desk{margin-top:18px}
+ .hb:hover{background:#edebe9}
 
  nav{grid-area:1/1/-1/2;display:flex!important;flex-direction:column;gap:2px;padding:0 14px 20px;background:var(--bg);border:0;transition:opacity .15s}nav[inert]{opacity:.35}
  nav strong{display:flex;align-items:center;height:76px;padding-left:12px;font-weight:300;font-size:25px;letter-spacing:-.02em}
@@ -176,13 +175,15 @@ main>.main+.grid,main>.prog+.grid{margin-top:14px}
  nav button svg{width:21px;height:21px}
  nav button:hover{background:#eae7e5}nav [aria-current]{background:#fff!important;font-weight:600}
  nav i{position:static;margin-left:auto}
+ /* Cofnij zawsze na dole panelu, wyszarzone, gdy nie ma czego cofnąć */
+ nav button.undo.desk{order:10;margin-top:auto;color:var(--red);border:1px solid #d9b9b8;font-weight:600}nav .undo:hover{background:#f3e3e2}nav button.undo.desk:disabled{color:var(--soft);border-color:var(--line);background:none;font-weight:400;opacity:.65}
  nav .scan{order:9;margin:14px 0 0;background:none;color:var(--red);border:1px solid #d9b9b8}nav .scan:hover{background:#f3e3e2}
 
  #app:has(#nav button)>main{grid-area:2/2;background:#fff;padding:0 32px 40px;border-left:1px solid var(--line)}
  #app:has(#nav button)>main>*{max-width:none;margin-inline:0}
  /* pierwszy rząd (szukanie albo tytuł) zostaje na górze razem z przyciskami */
  #app:has(#nav button)>main::before{content:"";display:block;flex:none;position:sticky;top:0;height:76px;margin-bottom:-76px;background:#fff;z-index:2}
- #app:has(#nav button)>main>:first-child:not(.empty){position:sticky;top:0;z-index:3;height:76px;margin:0 130px 0 0;display:flex;align-items:center}
+ #app:has(#nav button)>main>:first-child:not(.empty){position:sticky;top:0;z-index:3;height:76px;margin:0;display:flex;align-items:center}
  #app:has(#nav button)>main>.find:first-child{top:16px;height:44px;margin-block:16px;max-width:600px}
  .find{min-height:44px;max-width:600px;border-radius:12px;border:1px solid #cfcac7;background:#fff;padding:0 2px 0 13px}.find svg{width:20px;height:20px}.find input{min-height:40px;font-size:16px}
  h2{font-size:24px}h3{font-size:16px;margin:26px 0 10px}
@@ -258,7 +259,7 @@ main>.main+.grid,main>.prog+.grid{margin-top:14px}
  .sheet .rows>.sec,.sheet .stack:not(.pair):has(>.sec:nth-child(3))>.sec{border:0;border-radius:8px;text-align:left;font-weight:400;padding:6px 14px;background:none}
  .sheet .rows>.sec:hover,.cols .sw:hover,.sheet .stack:not(.pair):has(>.sec:nth-child(3))>.sec:hover{background:var(--bg)}
  .sheet.fit>.stack:has(>#pickuse){grid-template-columns:1fr 1fr}.sheet.fit #pickuse{order:2}
- .big header{height:89px!important}.big nav button{font-size:18px}
+ .big nav button{font-size:18px}
 }
 /* na komputerze z myszką nie ma czym skanować */
 @media(min-width:900px) and (min-height:561px) and (pointer:fine){nav .scan{display:none}}

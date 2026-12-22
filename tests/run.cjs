@@ -145,6 +145,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  /* ---- układ na komputer: równe krawędzie, rozsądne przyciski, wszystko widoczne ---- */
  const k=cloud();k.old=c.old;sample.forEach((x,i)=>k.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg));const p=await newPage(k,{mouse:true});await p.setViewportSize({width:1920,height:1080});await shot(p,'k0-logowanie');await bring(p)
  await p.evaluate(async()=>{const s=await import('./js/store.js'),a=s.items();s.change([{kind:'item',id:a[1].id,set:{out:true}},{kind:'item',id:a[4].id,set:{out:true}},{kind:'session',id:'s-kom',set:{name:'Komunie 2027',items:a.slice(3,9).map(x=>x.id),done:false,at:9e12}},{kind:'session',id:'s-stara',set:{name:'Boże Narodzenie 2025',items:a.slice(1,4).map(x=>x.id),done:true,at:1}}])})
+ const undo=()=>p.evaluate(()=>{const u=document.querySelector('#nav .undo'),r=u.getBoundingClientRect(),others=[...document.querySelectorAll('#nav button:not(.undo)')].map(e=>e.getBoundingClientRect()).filter(r=>r.height);return {off:u.disabled,low:Math.round(innerHeight-r.bottom),clear:others.every(o=>o.bottom<=r.top),left:r.left<30,top:!!document.querySelector('#top').getBoundingClientRect().height}})
  const nice=async n=>{await pause(500);await shot(p,n);const r=await p.evaluate(()=>{
    const vis=e=>{const r=e.getBoundingClientRect();return r.width&&r.height},v=document.querySelector('#view'),L=v.getBoundingClientRect().left+33
    const off=[...v.children].filter(e=>vis(e)).map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left-L)]).filter(x=>Math.abs(x[1])>6)
@@ -156,6 +157,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  ok(s0.endsWith(' 0 0')&&seenSizes.size===1&&seenSizes.has(s0),'komputer: wyjmij i odłóż bez przeskoku',[s0,...seenSizes])}
  const tab=async(t,n)=>{await pause(460);await p.click(`#nav [data-a="tab:${t}"]`);await nice(n)}
  for(const [w,h] of [[1920,1080],[1366,700],[940,620]]){const z=w+'-';await p.setViewportSize({width:w,height:h});await tab('find','k-'+z+'szukaj')
+  {const u=await undo();ok(!u.off&&u.low>=0&&u.low<=24&&u.clear&&u.left&&!u.top,'komputer '+w+': Cofnij na dole panelu',u)}
   await pause(460);await p.locator('#res .open').first().click();await nice('k-'+z+'rzecz');ok(await p.evaluate(()=>{const s=document.querySelector('.sheet').getBoundingClientRect();return [...document.querySelectorAll('.sheet button')].every(b=>b.getBoundingClientRect().bottom<=s.bottom&&s.bottom<=innerHeight)}),'komputer '+w+': przyciski rzeczy widoczne');await p.click('[data-a=close]')
   await tab('boxes','k-'+z+'kartony');await tab('ses','k-'+z+'sesje');await tab('out','k-'+z+'wyjete')}
  await p.setViewportSize({width:1600,height:900});await tab('boxes','k-kartony');await pause(460);await p.locator('.card').first().click();await nice('k-karton');ok(await p.evaluate(()=>{const c=getComputedStyle(document.querySelector('main [data-a=menu]'));return c.borderTopWidth!=='0px'&&c.borderTopColor!=='rgba(0, 0, 0, 0)'}),'komputer: „...” wygląda jak przycisk');await tab('ses','k-ses');ok((await p.locator('#view h3').allInnerTexts()).join()==='Obecne,Archiwalne','sesje: Obecne i Archiwalne');
@@ -177,7 +179,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await pause(460);await p.click('#nav [data-a="tab:out"]');ok(await p.locator('.tone').count()===0,'kropki tylko w Szukaj')}
  /* filtry ze starej aplikacji */
  {await pause(460);await p.click('#nav [data-a="tab:find"]');const cnt=()=>p.locator('#res .card').count(),n=await cnt(),o=await p.evaluate(async()=>(await import('./js/store.js')).items().filter(x=>x.out).length)
- await pause(460);await p.click('[data-a="only:1"]');ok(o>0&&await cnt()===n-o,'filtr: W kartonach',[n,o,await cnt()]);await nice('k-w-kartonach');await pause(460);await p.locator('#res .act').first().click();ok(await cnt()===n-o-1,'wyjęta rzecz znika z „W kartonach”');await pause(460);await p.click('#top [data-a=undo]');await pause(460);await p.click('[data-a="only:"]');ok(await cnt()===n,'filtr: Wszystkie')
+ await pause(460);await p.click('[data-a="only:1"]');ok(o>0&&await cnt()===n-o,'filtr: W kartonach',[n,o,await cnt()]);await nice('k-w-kartonach');await pause(460);await p.locator('#res .act').first().click();ok(await cnt()===n-o-1,'wyjęta rzecz znika z „W kartonach”');await pause(460);await p.click('#nav [data-a=undo]');await pause(460);await p.click('[data-a="only:"]');ok(await cnt()===n,'filtr: Wszystkie')
  await p.evaluate(async()=>(await import('./js/store.js')).change([{kind:'box',id:'09',set:{name:'Zapas'}}]));await p.click('#nav [data-a="tab:boxes"]')
  const want=await p.evaluate(async()=>{const s=await import('./js/store.js'),r={all:0,full:0,open:0,empty:0};for(const b of s.boxes()){const a=s.items().filter(x=>x.box===b.id);r.all++;r[!a.length?'empty':a.some(x=>x.out)?'open':'full']++}return r}),got={}
  const mark=await p.evaluate(async()=>{const s=await import('./js/store.js');return [...document.querySelectorAll('#view .card')].map((e,i)=>[e.querySelectorAll('.away').length,Math.min(4,s.items().filter(x=>x.box===s.boxes()[i].id&&x.out).length),e.querySelectorAll('.pic').length<=4])});ok(mark.some(x=>x[1])&&mark.every(x=>x[0]===x[1]&&x[2]),'wyjęte oznaczone na kafelkach kartonów',mark)
@@ -187,6 +189,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await pause(460);await p.click('#nav [data-a="sheet:set"]');ok(!await p.locator('.sheet details').count()&&await p.locator('.sheet .sec').count()>=11&&await p.evaluate(()=>{const s=document.querySelector('.sheet');return s.scrollHeight<=s.clientHeight+1}),'ustawienia w całości bez „Więcej”');await p.click('[data-a=close]')}
  /* te same kafelki w czterech zakładkach */
  {const w={};for(const x of ['find','boxes','ses','out']){await pause(460);await p.click(`#nav [data-a="tab:${x}"]`);w[x]=await p.evaluate(()=>{const r=document.querySelector('#view .card .pic, #view .card .mos').closest('.card').getBoundingClientRect();return [Math.round(r.left),Math.round(r.width)].join()})}ok(new Set(Object.values(w)).size===1,'komputer: kafelki jednakowe w zakładkach',w)}
+ {for(let i=0;i<40&&!(await undo()).off;i++){await pause(460);await p.click('#nav .undo')}const u=await undo();ok(u.off&&u.low<=24,'komputer: Cofnij wyszarzone, gdy nie ma czego cofnąć',u);await nice('k-cofnij-szare')}
  ok(!p.errors.length,'komputer: brak błędów w konsoli',p.errors)
  }
  if(run('kolory')){

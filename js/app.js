@@ -216,7 +216,7 @@ function draw(top){
  $('top').innerHTML='<strong>'+BRAND+'</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('sheet:set',I(P.gear),'hb','aria-label="Ustawienia"')
  $('top').className=H.length?'u':'';v.innerHTML=V[ui.tab]()
  const n=outItems().length,t=(k,l,i)=>btn('tab:'+k,I(P[i])+l+(k==='out'&&n?`<i>${n}</i>`:''),'',ui.tab===k?'aria-current="page"':'')
- $('nav').innerHTML='<strong>'+BRAND+'</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')+btn('add',I(P.plus)+'Dodaj','desk')+btn('sheet:set',I(P.gear)+'Ustawienia','desk')
+ $('nav').innerHTML='<strong>'+BRAND+'</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')+btn('add',I(P.plus)+'Dodaj','desk')+btn('sheet:set',I(P.gear)+'Ustawienia','desk')+btn('undo',I(P.undo)+'Cofnij','desk undo',H.length?'':'disabled')
  let f=''
  if(ui.sel)f=btn('cancel','Anuluj','sec')+btn('addsel',ui.target?'Gotowe ('+ui.sel.length+')':'Dodaj do sesji ('+ui.sel.length+')','main',ui.sel.length||ui.target?'':'disabled')
  else if(ui.tab==='ses'&&ui.ses&&listItems(cur()).some(x=>x.out))f=btn('back','Po sesji: odłóż wszystko',listItems(cur()).every(x=>x.out)?'main':'sec" style="flex:1')
