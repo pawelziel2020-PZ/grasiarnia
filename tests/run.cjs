@@ -105,6 +105,18 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  if(process.env.STARY_ZIP){const c4=cloud(),p4=await newPage(c4);await login(p4);await p4.waitForSelector('text=Tu będą');await p4.setInputFiles('#zips',process.env.STARY_ZIP.split(';'));await p4.waitForSelector('#res .card',{timeout:30000});ok(true,'kopia ze starej aplikacji: '+await text(p4,'#res .bar'));await p4.context().close()}
  await p3.setInputFiles('#zips',{name:'zly.zip',mimeType:'application/zip',buffer:Buffer.from('nic')});await p3.waitForSelector('.toast');ok(/kopii/.test(await text(p3,'.toast')),'zły plik: prosty komunikat',await text(p3,'.toast'));await p3.context().close()
 
+ /* ---- lista tagów ---- */
+ const tagi=()=>p.evaluate(async()=>{const n={};for(const x of (await import('./js/store.js')).items())for(const t of x.tags||[])n[t]=(n[t]||0)+1;return n}),tg0=await tagi(),rzeczy=await p.evaluate(async()=>(await import('./js/store.js')).items().length)
+ await pause(500);await p.click('[data-a="sheet:set"]');await p.click('.sheet summary');await tap(p,/^Tagi/,'.sheet');await shot(p,'26-tagi');await pause(460)
+ await p.click('[data-a="tagopen:Noworodki"]');await shot(p,'27-tag');await pause(460);await tap(p,'Usuń tag','.sheet');let t2=await tagi();ok(!t2.Noworodki&&t2.Wielkanoc===tg0.Wielkanoc,'usunięty tag znika ze wszystkich rzeczy',t2);await shot(p,'28-tag-usuniety')
+ ok(rzeczy===await p.evaluate(async()=>(await import('./js/store.js')).items().length),'rzeczy zostają')
+ await pause(460);await p.click('[data-a=tagundo]');ok(JSON.stringify(await tagi())===JSON.stringify(tg0),'Cofnij przywraca tag',await tagi())
+ await pause(460);await p.click('[data-a="tagopen:Noworodki"]');await p.fill('#nm','noworodek');await tap(p,'Zapisz nazwę');t2=await tagi();ok(t2.noworodek===tg0.Noworodki&&!t2.Noworodki,'zmiana nazwy',t2)
+ await pause(460);await p.click('[data-a="tagopen:noworodek"]');await p.fill('#nm','Noworodek');await tap(p,'Zapisz nazwę');ok((await tagi()).Noworodek===tg0.Noworodki,'zmiana wielkości liter')
+ await pause(460);await p.click('[data-a="tagopen:Noworodek"]');await p.fill('#nm','WIELKANOC');await tap(p,'Zapisz nazwę');t2=await tagi();ok(!t2.Noworodek&&!t2.WIELKANOC&&t2.Wielkanoc===tg0.Wielkanoc+tg0.Noworodki,'łączenie dwóch tagów',[tg0,t2])
+ await pause(460);await p.goBack();await pause(200);ok(!await p.locator('[data-a^=tagopen]').count(),'Wstecz wychodzi z listy');for(let i=0;i<3&&await p.locator('.sheet').count();i++){await pause(460);await p.click('[data-a=close]')}
+ for(let i=0;i<3;i++){await pause(500);await p.click('#top [data-a=undo]')}ok(JSON.stringify(await tagi())===JSON.stringify(tg0),'górne Cofnij po kolei',await tagi())
+
  /* ---- kosz ---- */
  await pause(500);await p.locator('#res .open').first().click();await tap(p,'Edytuj','.sheet');await pause(400);await shot(p,'15-edycja');await tap(p,'Usuń','.sheet');const f0=c.files.size;await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');await tap(p,'Opróżnij kosz','.sheet');await pause(500);await tap(p,/Tak, usuń/);await pause(2500);ok(c.files.size===f0-2,'opróżniony kosz usuwa pliki',[f0,c.files.size])
  await p.click('[data-a="sheet:set"]');await pause(500);await p.click('.sw');await p.click('[data-a=close]');await pause(300);await shot(p,'16-duze-litery')

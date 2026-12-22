@@ -45,6 +45,7 @@ function allTags(){
 }
 const sameTag=(a,b)=>fold(a)===fold(b)
 const tidyTag=t=>{t=t.replace(/[,;]/g,' ').replace(/\s+/g,' ').trim().slice(0,40);return allTags().find(k=>sameTag(k,t))||t}
+const withTag=t=>store.items().filter(x=>(x.tags||[]).some(k=>sameTag(k,t)))
 function toggle(a,v,same=Object.is){return a.some(x=>same(x,v))?a.filter(x=>!same(x,v)):[...a,v]}
 
 /* ---------- widoki ---------- */
@@ -127,7 +128,7 @@ boxname:()=>pop('Opis kartonu '+ui.box,`${field('Co jest w środku?',boxName(ui.
 print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stick stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
 wait:()=>pop(ui.wait,`<p class="where" id="busy">Przygotowuję…</p><div class="prog"><i id="bar" style="width:4%"></i></div>`),
 file(){const f=ui.file;return pop('Gotowe',`<p class="where">${esc(f.note||f.name)}</p><a class="main" style="display:grid;place-items:center;text-decoration:none" href="${f.url}" download="${esc(f.name)}">Zapisz plik</a><div class="stack">${navigator.canShare?.({files:[f.file]})?btn('share','Udostępnij lub drukuj','sec'):f.file.type==='application/pdf'?`<a class="sec" style="display:grid;place-items:center;text-decoration:none" target="_blank" href="${f.url}">Otwórz i drukuj</a>`:''}</div>`)},
-set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
+set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('tags','Tagi ('+allTags().length+')','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
 install(){
  const a=navigator.userAgent,ios=/iPhone|iPad/.test(a)||/Macintosh/.test(a)&&navigator.maxTouchPoints>1
  const steps=ios?['Otwórz tę stronę w Safari.','Stuknij Udostępnij (kwadrat ze strzałką w górę).','Wybierz „Do ekranu początkowego”.']
@@ -136,6 +137,11 @@ install(){
  :['Otwórz tę stronę w Chrome albo Edge.','Kliknij ikonę instalacji po prawej stronie paska adresu.','Potwierdź „Zainstaluj”.']
  return pop('Jak zainstalować',`<ol class="where" style="padding-left:26px">${steps.map(t=>`<li style="margin-bottom:10px">${t}</li>`).join('')}</ol><p class="sim">Jeśli aplikacja jest już zainstalowana, znajdziesz ją na liście aplikacji w urządzeniu.</p><div class="stack">${btn('close','Rozumiem','main')}</div>`)
 },
+tags(){
+ const a=allTags().sort((x,y)=>x.localeCompare(y,'pl'))
+ return pop('Tagi',`${ui.tagNote?`<div class="notice" role="status"><span>${esc(ui.tagNote)}</span>${btn('tagundo','Cofnij','link')}</div>`:a.length?'<p class="where">Stuknij tag, żeby go usunąć albo zmienić.</p>':''}${a.length?a.map(t=>btn('tagopen:'+t,`<span class="n">${esc(t)}</span><small style="font-weight:400">${things(withTag(t).length)}</small>`,'item" style="min-height:60px;padding-left:16px')).join(''):'<div class="empty"><b>Nie ma żadnych tagów</b></div>'}`)
+},
+tagedit(){const n=withTag(ui.tagOld).length;return pop('Tag „'+ui.tagOld+'”',`<p class="where">Ma go: ${things(n)}.</p>${field('Nazwa tagu',ui.tagOld,'maxlength="40"')}<div class="stack">${btn('tagsave','Zapisz nazwę','main')}${btn('tagdel','Usuń tag','sec')}</div><p class="sim">Usunięcie tagu nie usuwa rzeczy ani zdjęć.</p>`)},
 trash(){const a=store.trash();return pop('Kosz',a.length?a.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('restore:'+x.id,'Przywróć','link')}</div>`).join('')+`<div class="stack">${btn('sheet:purge','Opróżnij kosz','link')}</div>`:'<div class="empty"><b>Kosz jest pusty</b></div>')},
 purge:()=>pop('Usunąć na zawsze?',`<p class="where">Tych zdjęć nie da się potem odzyskać: ${store.trash().length}.</p><div class="stack">${btn('sheet:trash','Nie, zostaw','main')}${btn('purgeok','Tak, usuń na zawsze','sec')}</div>`),
 pass:()=>pop('Nowe hasło',`<form id="passform"><label class="f">Wpisz nowe hasło<input id="pw" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="err"></p><div class="stack"><button class="main">Zapisz hasło</button></div></form>`),
@@ -364,13 +370,25 @@ async update(){
  catch(e){console.warn('aktualizacja',e?.message||e);say('Nie udało się sprawdzić. Spróbuj za chwilę.')}
  b.disabled=false;b.textContent='Sprawdź aktualizację'
 },
+tags(){ui.tagNote='';open('tags')},
+tagopen(t){ui.tagOld=t;open('tagedit')},
+tagdel(){retag(ui.tagOld,null,'Usunięto tag „'+ui.tagOld+'”.')},
+tagsave(){
+ const old=ui.tagOld,v=$('nm').value.replace(/[,;]/g,' ').replace(/\s+/g,' ').trim().slice(0,40)
+ if(!v){$('nm').focus();return say('Wpisz nazwę albo usuń tag.')}
+ if(v===old)return open('tags')
+ // Gdy taki tag już jest, oba łączą się w jeden.
+ const other=allTags().find(t=>!sameTag(t,old)&&sameTag(t,v))
+ retag(old,other||v,other?'Połączono z tagiem „'+other+'”.':'Zmieniono na „'+v+'”.')
+},
+tagundo(){A.undo();ui.tagNote='';open('tags')},
 big(){pref.set('big',pref.get('big')==='1'?null:'1');draw()},
 async logout(){await store.sync();if(store.status.pending)return open('bye');A.logoutok()},
 async logoutok(){pref.set('uid',null);await client.auth.signOut({scope:'local'}).catch(()=>{});leave()},
 close(){
  if(ui.sheet==='review'&&ui.naming){draft=[];ui.naming=false;loadDraft()}
  if(ui.single){ui.sel=null;ui.single=false}
- const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set'}[ui.sheet]
+ const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set',tags:'set',tagedit:'tags'}[ui.sheet]
  ui.sheet=back&&(back!=='item'||store.get('item',ui.id))?back:null
  ui.sheet?sheet():draw();if(late&&!ui.sheet)remote();route()
 }}
@@ -471,6 +489,16 @@ function packed(box,save){
  save();const n=outItems().length
  if(!n)return say('Zapakowane do '+box+'. Wszystko jest już w kartonach.')
  ui.packed='Zapakowane do '+box+'. Zostało: '+n+'.';open('scan')
+}
+function retag(old,now,note){
+ // Rzeczy w koszu też, żeby tag nie wrócił po przywróceniu.
+ const list=[...store.items(),...store.trash()].filter(x=>(x.tags||[]).some(t=>sameTag(t,old)))
+ if(ui.tag&&sameTag(ui.tag,old))ui.tag=now||''
+ act(list.map(x=>{
+  const tags=[];for(const t of x.tags){const v=sameTag(t,old)?now:t;if(v&&!tags.some(k=>sameTag(k,v)))tags.push(v)}
+  return {kind:'item',id:x.id,set:{tags}}
+ }),note)
+ ui.tagNote=note;open('tags')
 }
 let guessing=0
 async function guess(){
