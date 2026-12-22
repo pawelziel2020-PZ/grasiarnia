@@ -122,8 +122,8 @@ ses(){
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
  const tile=s=>{const a=listItems(s),h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${!a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
   return s.done?`<div class="card">${btn('ses:'+s.id,h,'open')}${btn('repeat:'+s.id,'Powtórz','act',`aria-label="Powtórz: ${esc(s.name)}"`)}</div>`:btn('ses:'+s.id,h,'card')}
- const tiles=(t,l)=>l.length?`${t&&`<h3>${t}</h3>`}<div class="grid">${l.map(tile).join('')}</div>`:''
- return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('',now)}${tiles('Poprzednie',old)}`
+ const tiles=(t,l)=>l.length?`<h3>${t}</h3><div class="grid">${l.map(tile).join('')}</div>`:''
+ return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('Obecne',now)}${tiles('Archiwalne',old)}`
 },
 out(){
  const a=outItems()
@@ -148,7 +148,7 @@ owncolor(){const c=store.get('color',ui.color);return pop('Kolor „'+c.name+'�
 move:()=>pop('Do którego kartonu?',boxTiles('moveto',store.get('item',ui.id).box)),
 choose:()=>pop('Do której sesji?',`<div class="stack" style="margin:0">${store.sessions().filter(s=>!s.done).map(s=>btn('into:'+s.id,esc(s.name),'sec')).join('')}${btn('sheet:newses','Nowa sesja','main')}</div>`),
 newses(){const y=new Date().getFullYear(),m=new Date().getMonth(),n=[['Wielkanoc '+(m>4?y+1:y)],['Komunie '+(m>5?y+1:y)],['Boże Narodzenie '+y],['Noworodki']];return pop('Nowa sesja',`${field('Jak ją nazwać?','','maxlength="60" placeholder="np. Wielkanoc"')}<div class="chips">${n.map(t=>btn('name:'+t,t,'chip')).join('')}</div><div class="stack">${btn('makeses',ui.sel?.length?'Utwórz i dodaj ('+ui.sel.length+')':'Dalej: wybierz rzeczy','main')}</div>`)},
-sesmenu:()=>pop(cur().name,`<div class="stack" style="margin:0">${btn('sheet:sesname','Zmień nazwę','sec')}${btn('repeat:'+ui.ses,'Powtórz tę sesję','sec')}${cur().done?btn('sesdone:','Przywróć do bieżących','sec'):btn('sesdone:1','Zakończ sesję','sec')}${btn('delses','Usuń sesję','link')}</div>`),
+sesmenu:()=>pop(cur().name,`<div class="stack" style="margin:0">${btn('sheet:sesname','Zmień nazwę','sec')}${btn('repeat:'+ui.ses,'Powtórz tę sesję','sec')}${cur().done?btn('sesdone:','Przywróć do obecnych','sec'):btn('sesdone:1','Zakończ sesję','sec')}${btn('delses','Usuń sesję','link')}</div>`),
 sesname:()=>pop('Nazwa sesji',`${field('Nazwa',cur().name,'maxlength="60"')}<div class="stack">${btn('saveses','Zapisz','main')}</div>`),
 back(){const a=backList();return pop('Co wraca gdzie',group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}: ${things(l.length)}</h3><div class="shots" style="margin:0">${l.map(pic).join('')}</div>`).join('')+`<div class="stack">${btn('backok','Gotowe, odłożone','main')}</div>`)},
 add:()=>pop(ui.addBox?'Dodaj do kartonu '+ui.addBox:'Dodaj rzeczy',`<div class="two">${btn('shoot',I(P.cam,38)+'Aparat')}${btn('gallery',I(P.pics,38)+'Z galerii')}</div><p id="busy" class="sim"></p><div class="shots" id="strip"></div><div class="stack" id="next"></div>`),

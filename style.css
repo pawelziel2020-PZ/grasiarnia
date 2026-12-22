@@ -204,7 +204,8 @@ main>.main+.grid,main>.prog+.grid{margin-top:14px}
  .tone{width:24px;height:24px}.tone i{width:14px;height:14px}.tone:not([aria-pressed=true]):hover i{outline:2px solid #0004;outline-offset:1px}
  .frames{order:2;margin:0;display:flex;flex-wrap:wrap;gap:18px}.frame{width:calc(var(--n)*224px + 14px);max-width:100%;padding:14px 16px 16px;border-width:1px;border-radius:16px}
  .frame h3{display:block;margin:0 0 12px;font-size:16px}.frame h3 span{display:block}.frame h3 small{display:block;font-size:14px;margin-top:2px}.frame .grid{grid-template-columns:repeat(auto-fill,204px);gap:22px 20px}
- .card:hover:not(.sel){outline:0}.card:hover .open>.pic,.card:hover .open>.mos,.card:hover>.pic,.card:hover>.mos{outline:2px solid var(--red);outline-offset:2px}
+ .card .open>.pic,.card .open>.mos,.card>.pic,.card>.mos{outline:2px solid transparent;outline-offset:2px;transition:outline-color .22s ease-out}
+ .card:hover:not(.sel){outline:0}.card:hover .open>.pic,.card:hover .open>.mos,.card:hover>.pic,.card:hover>.mos{outline-color:var(--red)}
  .card.sel{outline:0}.card.sel>.pic{outline:3px solid var(--red);outline-offset:2px}
  .tick{width:28px;height:28px;border-width:1.5px}.tick svg{width:17px;height:17px}
 
