@@ -11,7 +11,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  for(const c of await m.locator('#res .card').all())sample.push({name:(await c.locator('.t').innerText()).split('\n')[0],jpg:await c.locator('.pic').first().screenshot({type:'jpeg',quality:85})})
  await m.close()
  const newPage=async(c,opts={})=>{
-  const ctx=await (opts.browser||b).newContext({viewport:{width:390,height:800},hasTouch:true,isMobile:true,acceptDownloads:true,permissions:opts.camera?['camera']:[]});await ctx.route('https://*.supabase.co/**',c.handle)
+  const ctx=await (opts.browser||b).newContext({viewport:{width:390,height:800},hasTouch:!opts.mouse,isMobile:!opts.mouse,acceptDownloads:true,permissions:opts.camera?['camera']:[]});await ctx.route('https://*.supabase.co/**',c.handle)
   ctx.setDefaultTimeout(12000);const p=lastPage=await ctx.newPage();p.errors=[];p.on('pageerror',e=>p.errors.push(e.message));p.on('console',x=>{if(x.type()==='error'&&!/Created TensorFlow|Failed to load resource|ERR_/.test(x.text()))p.errors.push(x.text())})
   await p.goto(s.url+(opts.sw?'':'?nosw'));return p
  }
@@ -124,13 +124,17 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  }
  if(run('komputer')){
  /* ---- układ na komputer: równe krawędzie, rozsądne przyciski, wszystko widoczne ---- */
- const k=cloud();k.old=c.old;sample.forEach((x,i)=>k.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg));const p=await newPage(k);await p.setViewportSize({width:1920,height:1080});await shot(p,'k0-logowanie');await bring(p)
+ const k=cloud();k.old=c.old;sample.forEach((x,i)=>k.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg));const p=await newPage(k,{mouse:true});await p.setViewportSize({width:1920,height:1080});await shot(p,'k0-logowanie');await bring(p)
  await p.evaluate(async()=>{const s=await import('./js/store.js'),a=s.items();s.change([{kind:'item',id:a[1].id,set:{out:true}},{kind:'item',id:a[4].id,set:{out:true}},{kind:'session',id:'s-kom',set:{name:'Komunie 2027',items:a.slice(3,9).map(x=>x.id),done:false,at:9e12}},{kind:'session',id:'s-stara',set:{name:'Boże Narodzenie 2025',items:a.slice(1,4).map(x=>x.id),done:true,at:1}}])})
  const nice=async n=>{await pause(500);await shot(p,n);const r=await p.evaluate(()=>{
    const vis=e=>{const r=e.getBoundingClientRect();return r.width&&r.height},v=document.querySelector('#view'),L=v.getBoundingClientRect().left+33
    const off=[...v.children].filter(e=>vis(e)).map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left-L)]).filter(x=>Math.abs(x[1])>6)
    const root=document.querySelector('.sheet')||document.querySelector('#app'),huge=[...root.querySelectorAll('.main,.sec,.act,.chip,nav button')].filter(vis).filter(e=>{const r=e.getBoundingClientRect();return r.height>60||r.width>430}).map(e=>e.textContent)
    return {off,huge,wide:v.scrollWidth-v.clientWidth}});ok(!r.off.length&&!r.huge.length&&r.wide<=0,'komputer '+n,r)}
+ /* przeskok: wyjęcie i odłożenie nie rusza układu ani o piksel */
+ {const sizes=()=>p.evaluate(()=>[...document.querySelectorAll('#res .pic')].slice(0,9).map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width].map(Math.round)}).join('|')+' '+(document.documentElement.scrollHeight-innerHeight)+' '+(document.documentElement.scrollWidth-innerWidth))
+ await pause(4200);const s0=await sizes(),seenSizes=new Set();for(let i=0;i<2;i++){await p.locator('#res .act').first().click();for(let j=0;j<8;j++){seenSizes.add(await sizes());await pause(60)}await pause(300)}
+ ok(s0.endsWith(' 0 0')&&seenSizes.size===1&&seenSizes.has(s0),'komputer: wyjmij i odłóż bez przeskoku',[s0,...seenSizes])}
  const tab=async(t,n)=>{await pause(460);await p.click(`#nav [data-a="tab:${t}"]`);await nice(n)}
  for(const [w,h] of [[1920,1080],[1366,700],[940,620]]){const z=w+'-';await p.setViewportSize({width:w,height:h});await tab('find','k-'+z+'szukaj')
   await pause(460);await p.locator('#res .open').first().click();await nice('k-'+z+'rzecz');ok(await p.evaluate(()=>{const s=document.querySelector('.sheet').getBoundingClientRect();return [...document.querySelectorAll('.sheet button')].every(b=>b.getBoundingClientRect().bottom<=s.bottom&&s.bottom<=innerHeight)}),'komputer '+w+': przyciski rzeczy widoczne');await p.click('[data-a=close]')
@@ -138,9 +142,12 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await p.setViewportSize({width:1600,height:900});await tab('boxes','k-kartony');await pause(460);await p.locator('.card').first().click();await nice('k-karton');await tab('ses','k-ses');await pause(460);await p.click('[data-a="ses:s-kom"]');await nice('k-sesja')
  await pause(460);await p.click('[data-a=change]');await nice('k-wybieranie');await p.click('[data-a=cancel]')
  await tab('find','k-f');await pause(460);await p.locator('#res .open').first().click();await pause(460);await tap(p,'Edytuj','.sheet');await nice('k-edycja');await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await nice('k-probnik');for(let i=0;i<4&&await p.locator('.sheet').count();i++){await pause(460);await p.click('[data-a=close]')}
- await p.click('#top [data-a="sheet:set"]');await nice('k-ustawienia');await p.click('[data-a=close]');await pause(460);await p.click('#top [data-a=add]');await nice('k-dodaj');await p.click('[data-a=close]')
+ await p.click('#nav [data-a="sheet:set"]');await nice('k-ustawienia');await p.click('[data-a=close]');await pause(460);await p.click('#nav [data-a=add]');await nice('k-dodaj');await p.click('[data-a=close]')
  await p.evaluate(()=>{document.querySelector('#view').scrollTop=400});await pause(200);await shot(p,'k-przewiniete')
  await p.evaluate(()=>localStorage.setItem('grasiarnia-big','1'));await tab('find','k-duze');await p.evaluate(()=>localStorage.removeItem('grasiarnia-big'))
+ ok(!await p.locator('#nav [data-a=scan]').isVisible()&&await p.locator('#nav [data-a=add]').isVisible(),'komputer: Skanuj ukryty, Dodaj w panelu')
+ /* te same kafelki w czterech zakładkach */
+ {const w={};for(const x of ['find','boxes','ses','out']){await pause(460);await p.click(`#nav [data-a="tab:${x}"]`);w[x]=await p.evaluate(()=>{const r=document.querySelector('#view .card .pic, #view .card .mos').closest('.card').getBoundingClientRect();return [Math.round(r.left),Math.round(r.width)].join()})}ok(new Set(Object.values(w)).size===1,'komputer: kafelki jednakowe w zakładkach',w)}
  ok(!p.errors.length,'komputer: brak błędów w konsoli',p.errors)
  }
  if(run('kolory')){

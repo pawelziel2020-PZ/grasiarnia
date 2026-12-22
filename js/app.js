@@ -29,7 +29,7 @@ const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.
 
 /* ---------- cegiełki ---------- */
 const btn=(a,html,cls='',x='')=>`<button type="button" data-a="${esc(a)}" class="${cls}" ${x}>${html}</button>`
-const pic=x=>{const u=store.cachedUrl(x.photo);return `<span class="pic"><img alt="${esc(label(x))}" ${u?`src="${u}"`:`data-p="${esc(x.photo)}"`}></span>`}
+const pic=x=>{const u=store.cachedUrl(x.photo);return `<span class="pic"><img alt="${esc(label(x))}" ${u?`decoding="sync" src="${u}"`:`data-p="${esc(x.photo)}"`}></span>`}
 const title=(t,back,extra='')=>`<div class="head">${back?btn(back,I(P.back),'ic','aria-label="Wróć"'):''}<h2>${esc(t)}</h2>${extra}</div>`
 const close=btn('close',I(P.x),'ic','aria-label="Zamknij"')
 const pop=(name,h,cls='')=>`<div class="veil" data-veil><div class="sheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(name)}">${title(name,'',close)}${h}</div></div>`
@@ -56,6 +56,11 @@ const withTag=t=>store.items().filter(x=>(x.tags||[]).some(k=>sameTag(k,t)))
 function toggle(a,v,same=Object.is){return a.some(x=>same(x,v))?a.filter(x=>!same(x,v)):[...a,v]}
 
 /* ---------- widoki ---------- */
+// Na komputerze Sesje i Wyjęte mają te same kafelki co Szukaj i Kartony, na telefonie zostają listy.
+const wide=matchMedia('(min-width:900px) and (min-height:561px)')
+wide.addEventListener('change',()=>{if(signed)draw()})
+const byBox=a=>group(a).flatMap(g=>g[1])
+const mosaic=a=>`<span class="mos">${a.slice(0,4).map(pic).join('')}</span>`
 function card(x){
  if(ui.sel){const on=ui.sel.includes(x.id);return btn('pick:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>Karton ${x.box}</small></span><span class="tick">${I(P.ok,22)}</span>`,'card '+(on?'sel':''),`aria-pressed="${on}"`)}
  return `<div class="card">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}</div>`
@@ -73,7 +78,7 @@ function found(){
 }
 function results(){
  const a=found(),what=[ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors.map(colorName)].filter(Boolean).join(' + ')
- if(a.length)return `<div class="bar"><span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Zaznacz kilka','link')}</div>`+grid(a)
+ if(a.length)return `<div class="bar"><span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Wybierz do sesji','link')}</div>`+grid(a)
  return `<div class="empty"><b>Nic nie pasuje</b>${esc(what)}<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`
 }
 const V={
@@ -81,7 +86,7 @@ find(){
  const all=store.items()
  if(!all.length)return !store.status.ready?`<div class="empty"><b>Wczytuję Twoje rzeczy…</b></div>`:`<div class="empty"><b>Tu będą Twoje rekwizyty</b>Zacznij od przeniesienia rzeczy ze starej aplikacji albo dodaj pierwsze zdjęcia.<div class="stack">${btn('oldapp','Przenieś ze starej aplikacji','main')}${btn('add','Dodaj zdjęcia','sec')}</div></div>`
  const used=new Set(all.flatMap(x=>x.colors||[])),tags=allTags().slice(0,14),none=all.filter(x=>!x.name).length
- return `${ui.sel?`<h2>${ui.target?'Co zabierasz?':'Stuknij zdjęcia'}</h2>`:''}<div class="find">${I(P.find)}<input id="q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Czego szukasz?" aria-label="Czego szukasz?" value="${esc(ui.q)}">${btn('clearq',I(P.x),'hb','aria-label="Wyczyść" id="cl"'+(ui.q?'':' hidden'))}</div>
+ return `${ui.sel?`<h2>${ui.target?'Co zabierasz?':'Wybierz rzeczy do sesji'}</h2>`:''}<div class="find">${I(P.find)}<input id="q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Czego szukasz?" aria-label="Czego szukasz?" value="${esc(ui.q)}">${btn('clearq',I(P.x),'hb','aria-label="Wyczyść" id="cl"'+(ui.q?'':' hidden'))}</div>
  <div class="filters"><div class="dots row" style="margin-top:10px" role="group" aria-label="Kolory">${dots('color',allColors().filter(c=>used.has(c)||ui.colors.includes(c)),ui.colors)}</div>
  ${tags.length?`<div class="chips row" style="margin-top:0">${['',...tags].map(t=>btn('tag:'+t,esc(t||'Wszystko'),'chip',`aria-pressed="${t?sameTag(ui.tag,t):!ui.tag}"`)).join('')}</div>`:''}</div>
  ${none&&!ui.sel?btn('nameless',`<span>Bez nazwy: ${things(none)}</span>Nazwij`,'notice'):''}<div id="res">${results()}</div>`
@@ -93,21 +98,27 @@ boxes(){
   return title(boxFull(ui.box),'box:',btn('menu',I(P.dots),'ic','aria-label="Więcej o kartonie"'))+(a.length?`<div class="bar"><span>${things(a.length)}${inn<a.length?', wyjęte: '+(a.length-inn):''}</span>${btn('boxall',inn?'Wyjmij wszystkie':'Odłóż wszystkie','link')}</div>`+grid(a):`<div class="empty"><b>Karton jest pusty</b><div class="stack">${btn('add','Dodaj zdjęcia','main')}</div></div>`)
  }
  const b=store.boxes()
- return `<h2>Kartony</h2>${b.length?`<div class="grid">${b.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,`<span class="mos">${a.slice(0,4).map(pic).join('')}</span><span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
+ return `<h2>Kartony</h2>${b.length?`<div class="grid">${b.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,mosaic(a)+`<span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
 },
 ses(){
  const s=cur()
  if(s){
   const a=listItems(s),o=a.filter(x=>x.out).length
-  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}</h3><div class="list">${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(label(x))}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${!!x.out}"`)).join('')}</div>`).join('')}<div class="stack">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
+  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${wide.matches?grid(byBox(a)):group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}</h3><div class="list">${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(label(x))}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${!!x.out}"`)).join('')}</div>`).join('')}<div class="stack tools">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
  }
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
+ if(wide.matches){
+  const tile=s=>{const a=listItems(s),h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${!a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
+   return s.done?`<div class="card">${btn('ses:'+s.id,h,'open')}${btn('repeat:'+s.id,'Powtórz','act')}</div>`:btn('ses:'+s.id,h,'card')}
+  const tiles=(t,l)=>l.length?`<h3>${t}</h3><div class="grid">${l.map(tile).join('')}</div>`:''
+  return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('Teraz',now)}${tiles('Poprzednie',old)}`
+ }
  const line=(s,note)=>{const a=listItems(s);return btn('ses:'+s.id,(a[0]?pic(a[0]):'<span class="pic"></span>')+`<span><b>${esc(s.name)}</b>${note(a)}</span>`,'ses')}
  return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${now.length?'<h3>Teraz</h3><div class="list">'+now.map(s=>line(s,a=>a.length?'Zabrane '+a.filter(x=>x.out).length+' z '+a.length:'Lista jest pusta')).join('')+'</div>':''}${old.length?'<h3>Poprzednie</h3><div class="list">'+old.map(s=>'<div>'+line(s,a=>things(a.length))+btn('repeat:'+s.id,'Powtórz: '+esc(s.name),'link" style="margin:-4px 0 14px 8px')+'</div>').join('')+'</div>':''}`
 },
 out(){
  const a=outItems()
- return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${group(a).map(([b,l])=>`<h3>Wraca do: ${esc(boxFull(b))}</h3><div class="list">${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}</div>`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
+ return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${wide.matches?grid(byBox(a)):group(a).map(([b,l])=>`<h3>Wraca do: ${esc(boxFull(b))}</h3><div class="list">${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}</div>`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
 }}
 
 /* ---------- okna ---------- */
@@ -191,7 +202,7 @@ function draw(top){
  $('top').innerHTML='<strong>grASIArnia</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('sheet:set',I(P.gear),'hb','aria-label="Ustawienia"')
  $('top').className=H.length?'u':'';v.innerHTML=V[ui.tab]()
  const n=outItems().length,t=(k,l,i)=>btn('tab:'+k,I(P[i])+l+(k==='out'&&n?`<i>${n}</i>`:''),'',ui.tab===k?'aria-current="page"':'')
- $('nav').innerHTML='<strong>grASIArnia</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')
+ $('nav').innerHTML='<strong>grASIArnia</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')+btn('add',I(P.plus)+'Dodaj','desk')+btn('sheet:set',I(P.gear)+'Ustawienia','desk')
  let f=''
  if(ui.sel)f=btn('cancel','Anuluj','sec')+btn('addsel',ui.target?'Gotowe ('+ui.sel.length+')':'Dodaj do sesji ('+ui.sel.length+')','main',ui.sel.length||ui.target?'':'disabled')
  else if(ui.tab==='ses'&&ui.ses&&listItems(cur()).some(x=>x.out))f=btn('back','Po sesji: odłóż wszystko',listItems(cur()).every(x=>x.out)?'main':'sec" style="flex:1')
