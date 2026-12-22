@@ -1,4 +1,4 @@
-{"name":"grASIArnia","short_name":"grASIArnia","lang":"pl","id":"./","start_url":"./","scope":"./","display":"standalone","theme_color":"#ffffff","background_color":"#f6f5f4","icons":[
+{"name":"grASIArnia","short_name":"grASIArnia","lang":"pl","id":"/grasiarnia/","start_url":"./","scope":"./","display":"standalone","theme_color":"#ffffff","background_color":"#f6f5f4","icons":[
 {"src":"icons/aparat-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
 {"src":"icons/aparat-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
 {"src":"icons/aparat-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
