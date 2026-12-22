@@ -106,7 +106,7 @@ out(){
 const boxTiles=(act,skip)=>`<div class="boxes">${store.boxes().filter(b=>b.id!==skip).map(b=>btn(act+':'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx')).join('')}${freeBox()?btn(act+':new','Nowy<small>numer '+freeBox()+'</small>','bx'):''}</div>`
 function freeBox(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!store.get('box',n))return n}}
 const W={
-item(){const x=store.get('item',ui.id);return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?'Teraz wyjęte. Wraca do: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?'Odłóż do innego kartonu':'Przenieś do innego kartonu','sec')}</div></div>`,'fit')},
+item(){const x=store.get('item',ui.id),scan=ui.scanned;return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?scan?'Wraca do: ':'Teraz wyjęte. Wraca do: ':scan?'Jest już odłożone: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${scan?x.out?btn('packup','Zapakuj do '+x.box,'main'):btn('scan','Skanuj dalej','main'):btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?(scan?'Zapakuj do innego kartonu':'Odłóż do innego kartonu'):'Przenieś do innego kartonu','sec')}</div></div>`,'fit')},
 edit(){const x=store.get('item',ui.id),e=ui.edit,tags=[...e.tags,...allTags().filter(t=>!e.tags.some(k=>sameTag(k,t)))].slice(0,Math.max(16,e.tags.length));return pop('Edytuj',`<div class="rev" style="padding:0;background:none">${pic(x)}<div>${btn('onephoto','Zmień zdjęcie','sec')}</div></div>${field('Nazwa',e.name,'maxlength="90"')}${btn('hint','Podpowiedz nazwę','link')}<h3>Kolor</h3><div class="dots wrap">${dots('ecolor',[...palette.keys()],e.colors)}</div><h3>Okazja i rodzaj</h3><div class="chips">${tags.map(t=>btn('etag:'+t,esc(t),'chip',`aria-pressed="${e.tags.includes(t)}"`)).join('')}</div><label class="f">Własne słowo<input id="tg" autocomplete="off" maxlength="40" placeholder="np. Komunia"></label><div class="stack">${btn('del','Usuń tę rzecz','link')}</div><div class="stick">${btn('save','Zapisz','main')}</div>`)},
 move:()=>pop('Do którego kartonu?',boxTiles('moveto',store.get('item',ui.id).box)),
 choose:()=>pop('Do której sesji?',`<div class="stack" style="margin:0">${store.sessions().filter(s=>!s.done).map(s=>btn('into:'+s.id,esc(s.name),'sec')).join('')}${btn('sheet:newses','Nowa sesja','main')}</div>`),
@@ -118,7 +118,7 @@ add:()=>pop(ui.addBox?'Dodaj do kartonu '+ui.addBox:'Dodaj rzeczy',`<div class="
 shoot:()=>pop('Zrób zdjęcia',`<div class="cam" id="cam"><video playsinline muted></video><p id="camsay">Włączam aparat…</p></div><div class="shots" id="strip"></div><div class="stack" style="margin:0">${btn('snap','Zrób zdjęcie','main')}<div id="next"></div></div>`,'fit'),
 pack:()=>pop('Do którego kartonu?',boxTiles('pack')),
 review(){const tags=allTags().slice(0,8);return pop(draft.length===1?'Sprawdź nazwę':'Sprawdź nazwy',`<div id="revs">${draft.map(rev).join('')}</div>${draft.length>1&&tags.length?`<h3>Dodaj do wszystkich</h3><div class="chips">${tags.map(t=>btn('alltag:'+t,esc(t),'chip',`aria-pressed="${draft.every(d=>d.tags.includes(t))}"`)).join('')}</div>`:''}<div class="stick">${btn('finish',ui.naming?'Zapisz':'Gotowe, dodaj ('+draft.length+')','main')}</div>`)},
-scan:()=>pop('Skanuj',`<div class="cam" id="cam"><video playsinline muted></video><div class="aim"></div><p id="camsay">Włączam aparat…</p></div><p class="where" style="margin:14px 0 0">Kod kartonu otworzy się sam. Rekwizyt ustaw w ramce i stuknij przycisk.</p><div class="stack">${btn('guess','Rozpoznaj rekwizyt','main')}</div>`,'fit'),
+scan:()=>pop('Skanuj',`<div class="cam" id="cam"><video playsinline muted></video><div class="aim"></div><p id="camsay">Włączam aparat…</p></div><p class="where" style="margin:14px 0 0" role="status">${ui.packed?`<b>${esc(ui.packed)}</b>`:'Kod kartonu otworzy się sam. Rekwizyt ustaw w ramce i stuknij przycisk.'}</p><div class="stack">${btn('guess','Rozpoznaj rekwizyt','main')}</div>`,'fit'),
 guess:()=>pop('Rozpoznaję…',`<p class="where" id="busy">Porównuję zdjęcia.</p><div class="prog"><i id="bar" style="width:4%"></i></div><div class="stack">${btn('scan','Anuluj','sec')}</div>`),
 options(){const a=ui.options.map(i=>store.get('item',i)).filter(Boolean);return pop(a.length?'Czy to któraś z tych rzeczy?':'Nie rozpoznaję tej rzeczy',a.map(x=>btn('item:'+x.id,pic(x)+`<span class="n">${esc(label(x))}<small style="display:block;font-weight:400">${esc(boxFull(x.box))}</small></span>`,'item')).join('')+`<div class="stack">${ui.pool==='out'?btn('guessall','Szukaj we wszystkich rzeczach',a.length?'sec':'main'):''}${btn('scan','Spróbuj jeszcze raz',a.length||ui.pool==='out'?'sec':'main')}${btn('tab:find','Poszukam po nazwie','sec')}</div>`)},
 nobox:()=>pop('Karton '+ui.newBox,`<p class="where">Tego kartonu nie ma jeszcze w aplikacji.</p><div class="stack">${btn('makebox:'+ui.newBox,'Dodaj karton '+ui.newBox,'main')}${btn('scan','Skanuj dalej','sec')}</div>`),
@@ -258,7 +258,7 @@ pick(i){ui.sel=toggle(ui.sel,i);draw()},
 addsel(){if(!ui.target)return open('choose');const s=store.get('session',ui.target),keep=(s.items||[]).filter(i=>ui.sel.includes(i));into(s.id,[...ui.sel.filter(i=>!keep.includes(i)),...keep],'Lista zapisana: '+things(ui.sel.length))},
 into(id){const s=store.get('session',id),n=ui.sel.filter(i=>!s.items?.includes(i));into(id,[...n,...(s.items||[])],'Dodano do sesji: '+things(n.length))},
 one(i){ui.sel=[i];ui.single=true;open(store.sessions().some(s=>!s.done)?'choose':'newses')},
-item(i){ui.id=i;open('item')},
+item(i){ui.scanned=['guess','options'].includes(ui.sheet);ui.id=i;open('item')},
 sheet(s){open(s)},
 edit(){const x=store.get('item',ui.id);ui.edit={name:x.name||'',tags:[...(x.tags||[])],colors:[...(x.colors||[])]};open('edit')},
 keepName(){if($('nm')&&ui.edit)ui.edit.name=$('nm').value},
@@ -276,7 +276,7 @@ onephoto(){$('one').value='';$('one').click()},
 del(){act([{kind:'item',id:ui.id,set:{deleted:true,out:false}}],'Przeniesione do kosza')},
 restore(i){const x=store.get('item',i);act([{kind:'item',id:i,set:{deleted:false}},...newBoxChange(x.box)],'Przywrócone do kartonu '+x.box)},
 async purgeok(){const a=store.trash();ui.sheet=null;await store.purge(a);H=[];draw();say('Kosz opróżniony')},
-moveto(b){if(b==='new')b=freeBox();const x=store.get('item',ui.id);act([...newBoxChange(b),{kind:'item',id:x.id,set:{box:b,out:false}}],(x.out?'Odłożone do kartonu ':'Przeniesione do kartonu ')+b)},
+moveto(b){if(b==='new')b=freeBox();const x=store.get('item',ui.id),go=()=>act([...newBoxChange(b),{kind:'item',id:x.id,set:{box:b,out:false}}],(x.out?'Odłożone do kartonu ':'Przeniesione do kartonu ')+b);ui.scanned&&x.out?packed(b,go):go()},
 flip(i){const x=store.get('item',i);if(x)act([{kind:'item',id:i,set:{out:!x.out}}],x.out?'Odłożone do kartonu '+x.box:'Wyjęte z kartonu '+x.box)},
 box(b){ui.tab='boxes';ui.box=b||null;ui.sheet=null;ui.sel=null;ui.shown=60;draw(true)},
 menu(){open('menu')},
@@ -332,7 +332,8 @@ async finish(){
  draft=[];keepDraft();for(const d of list)d.saved=true
  showBox(b);act(changes,'Dodane do kartonu '+b+': '+things(list.length));$('view').scrollTop=0
 },
-scan(){open('scan')},
+scan(){ui.packed='';open('scan')},
+packup(){const x=store.get('item',ui.id);packed(x.box,()=>act(putBack([x]),'Zapakowane do kartonu '+x.box))},
 async guess(){const c=camera.frame();if(!c)return say('Aparat jeszcze się włącza.');ui.shot=c;ui.pool=outItems().length?'out':'all';guess()},
 guessall(){ui.pool='all';guess()},
 print(b){ui.print=b?[b]:store.boxes().map(x=>x.id);open('print')},
@@ -464,6 +465,12 @@ async function sharpen(el,p){
  if(!ok){if(!told){told=true;say('Ten aparat sam ustawia ostrość.')}return}
  el.insertAdjacentHTML('beforeend',`<i class="ring" style="left:${x*100}%;top:${y*100}%"></i>`)
  const ring=el.lastElementChild;setTimeout(()=>ring.remove(),1500)
+}
+// Po zapakowaniu aparat od razu czeka na następną rzecz.
+function packed(box,save){
+ save();const n=outItems().length
+ if(!n)return say('Zapakowane do '+box+'. Wszystko jest już w kartonach.')
+ ui.packed='Zapakowane do '+box+'. Zostało: '+n+'.';open('scan')
 }
 let guessing=0
 async function guess(){

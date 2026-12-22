@@ -127,6 +127,16 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
    if(await w.locator('[data-a=guessall]').count()){c.match=1;await tap(w,'Szukaj we wszystkich');await w.waitForFunction(()=>!/Rozpoznaję/.test(document.querySelector('.sheet h2')?.textContent),null,{timeout:90000}).catch(()=>{})}
    const got=await text(w,'.sheet h2');ok(got===sample[1].name||got==='Króliczek pluszowy'||/Królik/.test(got),'rozpoznany rekwizyt: '+got,sample[1].name)
    ok((c.lastAi.references||[]).length>0&&c.lastAi.references.every(r=>r.length<125000)&&c.lastAi.photo.length<420000,'zdjęcia do AI mieszczą się w limicie')
+   ok(await text(w,'.sheet .main')==='Skanuj dalej','rzecz już w kartonie: „Skanuj dalej”',await text(w,'.sheet .main'))
+   await w.evaluate(async()=>{const st=await import('./js/store.js');st.change(st.items().filter(x=>/Królik/.test(x.name)).map(x=>({kind:'item',id:x.id,set:{out:true}})))})
+   const left=()=>w.evaluate(async()=>(await import('./js/store.js')).items().filter(x=>x.out).length),n0=await left()
+   for(let i=n0;i>0;i--){
+    if(i===n0)await tap(w,'Skanuj dalej','.sheet');await w.waitForSelector('#zoomed');await pause(500);await tap(w,'Rozpoznaj rekwizyt');await w.waitForSelector('[data-a=packup]',{timeout:30000})
+    const [b1,box]=await w.evaluate(async()=>{const st=await import('./js/store.js'),n=document.querySelector('.sheet h2').textContent;return [document.querySelector('.sheet .main').textContent,st.items().find(x=>x.name===n).box]});if(i===n0)await shot(w,'24-zapakuj')
+    await pause(460);await w.click('[data-a=packup]');await pause(200);const txt=i>1?await text(w,'.sheet .where'):await text(w,'.toast');if(i===n0)await shot(w,'25-nastepny')
+    ok(b1==='Zapakuj do '+box&&await left()===i-1&&txt.startsWith('Zapakowane do '+box+(i>1?'. Zostało: '+(i-1):'. Wszystko')),b1+' → '+txt,[b1,box,txt])
+   }
+   await pause(500);await w.click('#top [data-a=undo]');ok(await left()===1,'Cofnij po pakowaniu')
    await w.goto(s.url+'?nosw');await w.waitForSelector('#nav button');await tap(w,'Dodaj','#top');await tap(w,'Aparat','.sheet');await w.waitForFunction(()=>document.querySelector('#cam video')?.videoWidth);await pause(300)
    const mod=f=>w.evaluate(f),lab=()=>text(w,'#zoomed')
    ok(await lab()==='1×','aparat zaczyna od 1×',await lab());await w.click('[data-a="zoom:+"]');await w.click('[data-a="zoom:+"]');ok(await lab()==='2×','przybliżanie przyciskiem',await lab())
