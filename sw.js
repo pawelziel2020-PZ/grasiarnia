@@ -1,6 +1,6 @@
 // Aplikacja otwiera się bez internetu. Przy wydaniu zmień VERSION tutaj i w js/config.js.
-const VERSION='1.0.0',SHELL='grasiarnia-v'+VERSION,VISION='grasiarnia-vision-1',scope=self.registration.scope
-const files=['./','style.css','manifest.webmanifest','icons/favicon.png','icons/ikona-192.png','icons/ikona-512.png','lib/supabase.js','lib/jsqr.js','lib/qrcode.js','lib/pdf.js',
+const VERSION='1.0.1',SHELL='grasiarnia-v'+VERSION,VISION='grasiarnia-vision-1',scope=self.registration.scope
+const files=['./','style.css','manifest.webmanifest','icons/aparat-64.png','icons/aparat-192.png','icons/aparat-512.png','lib/supabase.js','lib/jsqr.js','lib/qrcode.js','lib/pdf.js',
  ...['app','config','store','search','colors','image','camera','ai','pdf','zip','backup'].map(f=>'js/'+f+'.js')]
 self.addEventListener('install',e=>e.waitUntil(caches.open(SHELL).then(c=>c.addAll(files.map(f=>new Request(f,{cache:'reload'}))))))
 self.addEventListener('message',e=>{if(e.data==='nowa')self.skipWaiting()})
