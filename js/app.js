@@ -129,7 +129,7 @@ out(){
 /* ---------- okna ---------- */
 const boxTiles=(act,skip)=>`<div class="boxes">${store.boxes().filter(b=>b.id!==skip).map(b=>btn(act+':'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx')).join('')}${freeBox()?btn(act+':new','Nowy<small>numer '+freeBox()+'</small>','bx'):''}</div>`
 // Kolory i tagi obok zdjęcia, tylko na dużym ekranie.
-const facts=x=>{const c=(x.colors||[]).filter(colorHex),t=x.tags||[];return c.length||t.length?`<div class="facts">${c.map(k=>`<span>${swatch(colorHex(k))}${esc(colorName(k))}</span>`).join('')}${t.map(k=>`<span class="tg">${esc(k)}</span>`).join('')}</div>`:''}
+const facts=x=>{const c=(x.colors||[]).filter(colorHex),t=x.tags||[],line=a=>a.length?`<div class="facts">${a.join('')}</div>`:'';return line(c.map(k=>`<span>${swatch(colorHex(k))}${esc(colorName(k))}</span>`))+line(t.map(k=>`<span class="tg">${esc(k)}</span>`))}
 function freeBox(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!store.get('box',n))return n}}
 const W={
 item(){const x=store.get('item',ui.id),scan=ui.scanned;return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?scan?'Wraca do: ':'Teraz wyjęte. Wraca do: ':scan?'Jest już odłożone: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${facts(x)}${scan?x.out?btn('packup','Zapakuj do '+x.box,'main'):btn('scan','Skanuj dalej','main'):btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?(scan?'Zapakuj do innego kartonu':'Odłóż do innego kartonu'):'Przenieś do innego kartonu','sec')}</div></div>`,'fit thing')},
