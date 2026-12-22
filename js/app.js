@@ -120,8 +120,8 @@ ses(){
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
  const tile=s=>{const a=listItems(s),h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${!a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
   return s.done?`<div class="card">${btn('ses:'+s.id,h,'open')}${btn('repeat:'+s.id,'Powtórz','act',`aria-label="Powtórz: ${esc(s.name)}"`)}</div>`:btn('ses:'+s.id,h,'card')}
- const tiles=(t,l)=>l.length?`<h3>${t}</h3><div class="grid">${l.map(tile).join('')}</div>`:''
- return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('Teraz',now)}${tiles('Poprzednie',old)}`
+ const tiles=(t,l)=>l.length?`${t&&`<h3>${t}</h3>`}<div class="grid">${l.map(tile).join('')}</div>`:''
+ return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('',now)}${tiles('Poprzednie',old)}`
 },
 out(){
  const a=outItems()
