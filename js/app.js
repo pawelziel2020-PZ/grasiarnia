@@ -21,6 +21,12 @@ const pref={get:k=>{try{return localStorage.getItem('grasiarnia-'+k)}catch{retur
 const fresh=()=>({tab:'find',q:'',tag:'',colors:[],sel:null,target:null,box:null,ses:null,sheet:null,id:null,shown:60})
 let ui=fresh(),H=[],signed=null,draft=[],timer,shownSheet=null
 
+// Przeglądarka sama zgłasza, że można zainstalować aplikację. Zachowujemy to dla przycisku w ustawieniach.
+let installer=null
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installer=e})
+addEventListener('appinstalled',()=>{installer=null;say('Aplikacja jest już na pulpicie')})
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true
+
 /* ---------- cegiełki ---------- */
 const btn=(a,html,cls='',x='')=>`<button type="button" data-a="${esc(a)}" class="${cls}" ${x}>${html}</button>`
 const pic=x=>{const u=store.cachedUrl(x.photo);return `<span class="pic"><img alt="${esc(label(x))}" ${u?`src="${u}"`:`data-p="${esc(x.photo)}"`}></span>`}
@@ -121,7 +127,15 @@ boxname:()=>pop('Opis kartonu '+ui.box,`${field('Co jest w środku?',boxName(ui.
 print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
 wait:()=>pop(ui.wait,`<p class="where" id="busy">Przygotowuję…</p><div class="prog"><i id="bar" style="width:4%"></i></div>`),
 file(){const f=ui.file;return pop('Gotowe',`<p class="where">${esc(f.note||f.name)}</p><a class="main" style="display:grid;place-items:center;text-decoration:none" href="${f.url}" download="${esc(f.name)}">Zapisz plik</a><div class="stack">${navigator.canShare?.({files:[f.file]})?btn('share','Udostępnij lub drukuj','sec'):f.file.type==='application/pdf'?`<a class="sec" style="display:grid;place-items:center;text-decoration:none" target="_blank" href="${f.url}">Otwórz i drukuj</a>`:''}</div>`)},
-set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
+set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
+install(){
+ const a=navigator.userAgent,ios=/iPhone|iPad/.test(a)||/Macintosh/.test(a)&&navigator.maxTouchPoints>1
+ const steps=ios?['Otwórz tę stronę w Safari.','Stuknij Udostępnij (kwadrat ze strzałką w górę).','Wybierz „Do ekranu początkowego”.']
+ :/SamsungBrowser/.test(a)?['Stuknij menu ☰ na dole ekranu.','Wybierz „Dodaj stronę do”.','Wybierz „Ekran startowy”.']
+ :/Android/.test(a)?['Otwórz tę stronę w przeglądarce Chrome.','Stuknij ⋮ w prawym górnym rogu.','Wybierz „Dodaj do ekranu głównego”.']
+ :['Otwórz tę stronę w Chrome albo Edge.','Kliknij ikonę instalacji po prawej stronie paska adresu.','Potwierdź „Zainstaluj”.']
+ return pop('Jak zainstalować',`<ol class="where" style="padding-left:26px">${steps.map(t=>`<li style="margin-bottom:10px">${t}</li>`).join('')}</ol><p class="sim">Jeśli aplikacja jest już zainstalowana, znajdziesz ją na liście aplikacji w urządzeniu.</p><div class="stack">${btn('close','Rozumiem','main')}</div>`)
+},
 trash(){const a=store.trash();return pop('Kosz',a.length?a.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('restore:'+x.id,'Przywróć','link')}</div>`).join('')+`<div class="stack">${btn('sheet:purge','Opróżnij kosz','link')}</div>`:'<div class="empty"><b>Kosz jest pusty</b></div>')},
 purge:()=>pop('Usunąć na zawsze?',`<p class="where">Tych zdjęć nie da się potem odzyskać: ${store.trash().length}.</p><div class="stack">${btn('sheet:trash','Nie, zostaw','main')}${btn('purgeok','Tak, usuń na zawsze','sec')}</div>`),
 pass:()=>pop('Nowe hasło',`<form id="passform"><label class="f">Wpisz nowe hasło<input id="pw" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="err"></p><div class="stack"><button class="main">Zapisz hasło</button></div></form>`),
@@ -332,13 +346,25 @@ async share(){try{await navigator.share({files:[ui.file.file],title:'grASIArnia'
 backup:()=>job('Zapisuję kopię',async step=>({blob:await (await import('./backup.js')).save(step),name:'grasiarnia-kopia-'+new Date().toLocaleDateString('sv')+'.zip',note:'Kopia zawiera wszystkie rzeczy i zdjęcia. Zachowaj ją w bezpiecznym miejscu.'}),'Nie udało się zapisać kopii. Do zdjęć potrzebny jest internet.'),
 zips(){$('zips').value='';$('zips').click()},
 oldapp:()=>bring(async step=>(await import('./backup.js')).fromOldApp(step)),
+async install(){
+ if(!installer)return open('install')
+ const e=installer;installer=null
+ try{await e.prompt();if((await e.userChoice).outcome==='accepted'){ui.sheet=null;draw()}}catch{open('install')}
+},
+async update(){
+ const b=$('over').querySelector('[data-a=update]');if(!navigator.onLine)return say('Do tego potrzebny jest internet.')
+ b.disabled=true;b.textContent='Sprawdzam…'
+ try{if(await checkUpdate()){b.textContent='Włączam nową wersję…';return}say('Masz najnowszą wersję '+VERSION+'.')}
+ catch(e){console.warn('aktualizacja',e?.message||e);say('Nie udało się sprawdzić. Spróbuj za chwilę.')}
+ b.disabled=false;b.textContent='Sprawdź aktualizację'
+},
 big(){pref.set('big',pref.get('big')==='1'?null:'1');draw()},
 async logout(){await store.sync();if(store.status.pending)return open('bye');A.logoutok()},
 async logoutok(){pref.set('uid',null);await client.auth.signOut({scope:'local'}).catch(()=>{});leave()},
 close(){
  if(ui.sheet==='review'&&ui.naming){draft=[];ui.naming=false;loadDraft()}
  if(ui.single){ui.sel=null;ui.single=false}
- const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash'}[ui.sheet]
+ const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set'}[ui.sheet]
  ui.sheet=back&&(back!=='item'||store.get('item',ui.id))?back:null
  ui.sheet?sheet():draw();if(late&&!ui.sheet)remote();route()
 }}
@@ -497,7 +523,8 @@ function gate(forgot,mail=''){
 async function enter(id){
  if(signed===id)return
  await store.open(client,id);signed=id;pref.set('uid',id);H=[];ui=fresh();$('nav').style.display=$('top').style.display=''
- draw(true);loadDraft();store.sync();navigator.storage?.persist?.().catch(()=>{})
+ draw(true);if(pref.get('nowa')){pref.set('nowa',null);say('Aplikacja zaktualizowana do wersji '+VERSION+'.')}
+ loadDraft();store.sync();navigator.storage?.persist?.().catch(()=>{})
 }
 function leave(){if(signed){store.close();draft=[];hush()}gate()}
 async function boot(){
@@ -518,13 +545,31 @@ async function boot(){
 }
 boot().catch(e=>{console.error(e);if(!signed)gate()})
 
+/* ---------- instalacja i aktualizacja ---------- */
+let reg=null,controlled=!!navigator.serviceWorker?.controller,reloaded=false
 if('serviceWorker' in navigator&&!new URLSearchParams(location.search).has('nosw')){
- const had=!!navigator.serviceWorker.controller
- navigator.serviceWorker.register('sw.js').then(reg=>{
-  // Nowa wersja włącza się, gdy nikt akurat nie pracuje.
-  const swap=()=>{if(reg.waiting&&had&&!ui.sheet&&!ui.sel&&document.hidden)reg.waiting.postMessage('nowa')}
-  document.addEventListener('visibilitychange',()=>{swap();if(!document.hidden)reg.update().catch(()=>{})})
-  if(reg.waiting&&had)reg.waiting.postMessage('nowa')
+ navigator.serviceWorker.register('sw.js').then(r=>{
+  reg=r
+  // Nowa wersja włącza się sama, gdy nikt akurat nie pracuje.
+  const swap=()=>{if(r.waiting&&controlled&&!ui.sheet&&!ui.sel&&document.hidden)r.waiting.postMessage('nowa')}
+  document.addEventListener('visibilitychange',()=>{swap();if(!document.hidden)r.update().catch(()=>{})})
+  if(r.waiting&&controlled)r.waiting.postMessage('nowa')
  }).catch(()=>{})
- let once=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!once){once=true;location.reload()}})
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  if(!controlled){controlled=true;return}   // pierwsze uruchomienie, nic się nie zmieniło
+  if(!reloaded){reloaded=true;location.reload()}
+ })
+}
+// Zwraca true, gdy nowa wersja jest pobrana i zaraz się włączy.
+async function checkUpdate(){
+ if(!reg)throw Error('brak')
+ await reg.update()
+ const w=reg.installing
+ if(w)await new Promise((ok,no)=>{
+  const t=setTimeout(()=>no(Error('czas')),60000)
+  const look=()=>{if(w.state==='redundant'){clearTimeout(t);no(Error('pobieranie'))}else if(w.state!=='installing'){clearTimeout(t);ok()}}
+  w.addEventListener('statechange',look);look()
+ })
+ if(!reg.waiting)return false
+ pref.set('nowa','1');reg.waiting.postMessage('nowa');return true
 }

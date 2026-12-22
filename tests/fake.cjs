@@ -2,11 +2,12 @@
 const http=require('http'),fs=require('fs'),path=require('path')
 const root=path.join(__dirname,'..'),UID='00000000-0000-4000-8000-000000000001'
 const mime={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',png:'image/png',wasm:'application/wasm',webmanifest:'application/manifest+json'}
+const next={v:null};exports.next=next   // udawane wydanie nowej wersji
 exports.UID=UID
 exports.site=()=>new Promise(ok=>{const s=http.createServer((q,r)=>{
  let p=decodeURIComponent(new URL(q.url,'http://x').pathname).replace(/^\/grasiarnia\//,'');if(!p||p==='/')p='index.html'
  const f=path.join(root,p);if(!f.startsWith(root)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){r.writeHead(404);return r.end()}
- r.writeHead(200,{'Content-Type':mime[f.split('.').pop()]||'application/octet-stream'});fs.createReadStream(f).pipe(r)
+ r.writeHead(200,{'Content-Type':mime[f.split('.').pop()]||'application/octet-stream'});next.v&&/(sw|config)\.js$/.test(p)?r.end(fs.readFileSync(f,'utf8').replace(/VERSION='[^']+'/,`VERSION='${next.v}'`)):fs.createReadStream(f).pipe(r)
 }).listen(0,'127.0.0.1',()=>ok({url:`http://127.0.0.1:${s.address().port}/grasiarnia/`,close:()=>s.close()}))})
 exports.cloud=()=>{
  const c={rows:new Map(),files:new Map(),old:{items:[],rev:{}},rev:0,log:[],down:false,ai:{name:'Króliczek pluszowy',tags:['wielkanoc','pluszak']},aiDelay:50,match:1,pushes:0}

@@ -1,5 +1,5 @@
-// Uruchomienie: node tests/run.cjs [glowne|qr|rzecz|offline]  (bez nazwy: wszystkie po kolei)
-const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID}=require('./fake.cjs')
+// Uruchomienie: node tests/run.cjs [glowne|qr|rzecz|offline|wersja]  (bez nazwy: wszystkie po kolei)
+const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID,next}=require('./fake.cjs')
 const out=process.env.OUT||path.join(require('os').tmpdir(),'grasiarnia-test');fs.mkdirSync(out,{recursive:true})
 let bad=0;const ok=(v,t,x='')=>{console.log((v?'ok   ':'BŁĄD ')+t+(v?'':'  '+JSON.stringify(x)));if(!v)bad++}
 const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part||part===n;let lastPage
@@ -127,5 +127,16 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  /* ---- start zupełnie bez internetu ---- */
  if(run('offline')){b=await chromium.launch(chrome);const w=await newPage(c,{sw:true});await bring(w);await w.evaluate(()=>navigator.serviceWorker.ready);await pause(1500);await w.reload();await w.waitForSelector('#res .card');await pause(800)
  await w.context().setOffline(true);c.down=true;const t1=Date.now();await w.reload();await w.waitForSelector('#res .card img[src]',{timeout:8000}).then(()=>ok(true,'start bez internetu w '+(Date.now()-t1)+' ms'),()=>ok(false,'start bez internetu'));ok(/Bez internetu/.test(await text(w,'#net')),'informacja o braku internetu');await shot(w,'20-offline');await b.close()}
+ /* ---- instalacja i aktualizacja ---- */
+ if(run('wersja')){b=await chromium.launch(chrome);const w=await newPage(c,{sw:true});await login(w);await w.evaluate(()=>navigator.serviceWorker.ready);await pause(1200)
+ const more=async()=>{await pause(500);await w.click('[data-a="sheet:set"]');await w.click('.sheet summary')}
+ await more();await tap(w,'Zainstaluj aplikację');ok(/Jak zainstalować/.test(await text(w,'.sheet h2'))&&/⋮|ikonę instalacji/.test(await text(w,'.sheet')),'instrukcja instalacji');await shot(w,'21-instalacja')
+ await w.click('.sheet .main');await pause(500);await w.click('[data-a=close]')
+ await w.evaluate(()=>{const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{window.pytanie=1};e.userChoice=Promise.resolve({outcome:'accepted'});dispatchEvent(e)})
+ await more();await shot(w,'22-wiecej');await tap(w,'Zainstaluj aplikację');await pause(200);ok(await w.evaluate(()=>window.pytanie===1)&&!await w.locator('.sheet').count(),'przycisk otwiera okno instalacji przeglądarki')
+ await more();await tap(w,'Sprawdź aktualizację');await w.waitForSelector('.toast');ok(/najnowszą/.test(await text(w,'.toast')),'brak nowej wersji: komunikat',await text(w,'.toast'))
+ next.v='9.9.9';await pause(500);await tap(w,'Sprawdź aktualizację');await w.waitForFunction(()=>/9\.9\.9/.test(document.querySelector('.toast')?.textContent||''),null,{timeout:15000}).then(()=>ok(true,'nowa wersja włącza się po stuknięciu'),()=>ok(false,'nowa wersja'))
+ ok(!w.errors.length,'aktualizacja bez błędów',w.errors);next.v=null;await b.close()}
+
  s.close();console.log(bad?'\nNieudane: '+bad:'\nWszystko przeszło');process.exit(bad?1:0)
 })().catch(async e=>{console.error(String(e).slice(0,700),e.stack.match(/run.cjs:\d+/)?.[0],lastPage?.errors);await lastPage?.screenshot({path:path.join(out,'awaria-'+(part||'')+'.png')}).catch(()=>{});process.exit(2)})
