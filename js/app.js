@@ -32,7 +32,7 @@ const btn=(a,html,cls='',x='')=>`<button type="button" data-a="${esc(a)}" class=
 const pic=x=>{const u=store.cachedUrl(x.photo);return `<span class="pic"><img alt="${esc(label(x))}" ${u?`src="${u}"`:`data-p="${esc(x.photo)}"`}></span>`}
 const title=(t,back,extra='')=>`<div class="head">${back?btn(back,I(P.back),'ic','aria-label="Wróć"'):''}<h2>${esc(t)}</h2>${extra}</div>`
 const close=btn('close',I(P.x),'ic','aria-label="Zamknij"')
-const pop=(name,h)=>`<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(name)}">${title(name,'',close)}${h}</div></div>`
+const pop=(name,h,cls='')=>`<div class="veil" data-veil><div class="sheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(name)}">${title(name,'',close)}${h}</div></div>`
 const field=(l,v='',x='')=>`<label class="f">${l}<input id="nm" autocomplete="off" value="${esc(v)}" ${x}></label>`
 const dots=(act,list,on)=>list.map(c=>btn(act+':'+c,`<i style="background:${palette.get(c)}">${I(P.ok,20)}</i>`,'dot',`aria-label="${c}" title="${c}" aria-pressed="${on.includes(c)}"`)).join('')
 const group=a=>[...new Set(a.map(x=>x.box))].sort().map(b=>[b,a.filter(x=>x.box===b)])
@@ -106,7 +106,7 @@ out(){
 const boxTiles=(act,skip)=>`<div class="boxes">${store.boxes().filter(b=>b.id!==skip).map(b=>btn(act+':'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx')).join('')}${freeBox()?btn(act+':new','Nowy<small>numer '+freeBox()+'</small>','bx'):''}</div>`
 function freeBox(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!store.get('box',n))return n}}
 const W={
-item(){const x=store.get('item',ui.id);return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><p class="where">${x.out?'Teraz wyjęte. Wraca do: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('sheet:move',x.out?'Odłóż do innego kartonu':'Przenieś do innego kartonu','sec')}${btn('edit','Edytuj','sec')}</div>`)},
+item(){const x=store.get('item',ui.id);return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?'Teraz wyjęte. Wraca do: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?'Odłóż do innego kartonu':'Przenieś do innego kartonu','sec')}</div></div>`,'fit')},
 edit(){const x=store.get('item',ui.id),e=ui.edit,tags=[...e.tags,...allTags().filter(t=>!e.tags.some(k=>sameTag(k,t)))].slice(0,Math.max(16,e.tags.length));return pop('Edytuj',`<div class="rev" style="padding:0;background:none">${pic(x)}<div>${btn('onephoto','Zmień zdjęcie','sec')}</div></div>${field('Nazwa',e.name,'maxlength="90"')}${btn('hint','Podpowiedz nazwę','link')}<h3>Kolor</h3><div class="dots wrap">${dots('ecolor',[...palette.keys()],e.colors)}</div><h3>Okazja i rodzaj</h3><div class="chips">${tags.map(t=>btn('etag:'+t,esc(t),'chip',`aria-pressed="${e.tags.includes(t)}"`)).join('')}</div><label class="f">Własne słowo<input id="tg" autocomplete="off" maxlength="40" placeholder="np. Komunia"></label><div class="stack">${btn('del','Usuń tę rzecz','link')}</div><div class="stick">${btn('save','Zapisz','main')}</div>`)},
 move:()=>pop('Do którego kartonu?',boxTiles('moveto',store.get('item',ui.id).box)),
 choose:()=>pop('Do której sesji?',`<div class="stack" style="margin:0">${store.sessions().filter(s=>!s.done).map(s=>btn('into:'+s.id,esc(s.name),'sec')).join('')}${btn('sheet:newses','Nowa sesja','main')}</div>`),
@@ -115,16 +115,16 @@ sesmenu:()=>pop(cur().name,`<div class="stack" style="margin:0">${btn('sheet:ses
 sesname:()=>pop('Nazwa sesji',`${field('Nazwa',cur().name,'maxlength="60"')}<div class="stack">${btn('saveses','Zapisz','main')}</div>`),
 back(){const a=backList();return pop('Co wraca gdzie',group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}: ${things(l.length)}</h3><div class="shots" style="margin:0">${l.map(pic).join('')}</div>`).join('')+`<div class="stack">${btn('backok','Gotowe, odłożone','main')}</div>`)},
 add:()=>pop(ui.addBox?'Dodaj do kartonu '+ui.addBox:'Dodaj rzeczy',`<div class="two">${btn('shoot',I(P.cam,38)+'Aparat')}${btn('gallery',I(P.pics,38)+'Z galerii')}</div><p id="busy" class="sim"></p><div class="shots" id="strip"></div><div class="stack" id="next"></div>`),
-shoot:()=>pop('Zrób zdjęcia',`<div class="cam" id="cam"><video playsinline muted></video><p id="camsay">Włączam aparat…</p></div><div class="shots" id="strip"></div><div class="stack">${btn('snap','Zrób zdjęcie','main')}<div id="next"></div></div>`),
+shoot:()=>pop('Zrób zdjęcia',`<div class="cam" id="cam"><video playsinline muted></video><p id="camsay">Włączam aparat…</p></div><div class="shots" id="strip"></div><div class="stack" style="margin:0">${btn('snap','Zrób zdjęcie','main')}<div id="next"></div></div>`,'fit'),
 pack:()=>pop('Do którego kartonu?',boxTiles('pack')),
 review(){const tags=allTags().slice(0,8);return pop(draft.length===1?'Sprawdź nazwę':'Sprawdź nazwy',`<div id="revs">${draft.map(rev).join('')}</div>${draft.length>1&&tags.length?`<h3>Dodaj do wszystkich</h3><div class="chips">${tags.map(t=>btn('alltag:'+t,esc(t),'chip',`aria-pressed="${draft.every(d=>d.tags.includes(t))}"`)).join('')}</div>`:''}<div class="stick">${btn('finish',ui.naming?'Zapisz':'Gotowe, dodaj ('+draft.length+')','main')}</div>`)},
-scan:()=>pop('Skanuj',`<div class="cam" id="cam"><video playsinline muted></video><div class="aim"></div><p id="camsay">Włączam aparat…</p></div><p class="where" style="margin:14px 0 0">Kod kartonu otworzy się sam. Rekwizyt ustaw w ramce i stuknij przycisk.</p><div class="stack">${btn('guess','Rozpoznaj rekwizyt','main')}</div>`),
+scan:()=>pop('Skanuj',`<div class="cam" id="cam"><video playsinline muted></video><div class="aim"></div><p id="camsay">Włączam aparat…</p></div><p class="where" style="margin:14px 0 0">Kod kartonu otworzy się sam. Rekwizyt ustaw w ramce i stuknij przycisk.</p><div class="stack">${btn('guess','Rozpoznaj rekwizyt','main')}</div>`,'fit'),
 guess:()=>pop('Rozpoznaję…',`<p class="where" id="busy">Porównuję zdjęcia.</p><div class="prog"><i id="bar" style="width:4%"></i></div><div class="stack">${btn('scan','Anuluj','sec')}</div>`),
 options(){const a=ui.options.map(i=>store.get('item',i)).filter(Boolean);return pop(a.length?'Czy to któraś z tych rzeczy?':'Nie rozpoznaję tej rzeczy',a.map(x=>btn('item:'+x.id,pic(x)+`<span class="n">${esc(label(x))}<small style="display:block;font-weight:400">${esc(boxFull(x.box))}</small></span>`,'item')).join('')+`<div class="stack">${ui.pool==='out'?btn('guessall','Szukaj we wszystkich rzeczach',a.length?'sec':'main'):''}${btn('scan','Spróbuj jeszcze raz',a.length||ui.pool==='out'?'sec':'main')}${btn('tab:find','Poszukam po nazwie','sec')}</div>`)},
 nobox:()=>pop('Karton '+ui.newBox,`<p class="where">Tego kartonu nie ma jeszcze w aplikacji.</p><div class="stack">${btn('makebox:'+ui.newBox,'Dodaj karton '+ui.newBox,'main')}${btn('scan','Skanuj dalej','sec')}</div>`),
 menu:()=>pop(boxFull(ui.box),`<div class="stack" style="margin:0">${btn('add','Dodaj zdjęcia','sec')}${btn('sheet:boxname','Zmień opis','sec')}${btn('print:'+ui.box,'Drukuj etykietę lub listę','sec')}${store.items().some(x=>x.box===ui.box)?'':btn('delbox','Usuń pusty karton','link')}</div>`),
 boxname:()=>pop('Opis kartonu '+ui.box,`${field('Co jest w środku?',boxName(ui.box),'maxlength="40"')}<div class="stack">${btn('savebox','Zapisz','main')}</div>`),
-print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
+print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stick stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
 wait:()=>pop(ui.wait,`<p class="where" id="busy">Przygotowuję…</p><div class="prog"><i id="bar" style="width:4%"></i></div>`),
 file(){const f=ui.file;return pop('Gotowe',`<p class="where">${esc(f.note||f.name)}</p><a class="main" style="display:grid;place-items:center;text-decoration:none" href="${f.url}" download="${esc(f.name)}">Zapisz plik</a><div class="stack">${navigator.canShare?.({files:[f.file]})?btn('share','Udostępnij lub drukuj','sec'):f.file.type==='application/pdf'?`<a class="sec" style="display:grid;place-items:center;text-decoration:none" target="_blank" href="${f.url}">Otwórz i drukuj</a>`:''}</div>`)},
 set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
@@ -192,7 +192,11 @@ function sheet(){
 }
 function open(s){ui.sheet=s;sheet();route()}
 function hush(){clearTimeout(timer);$('say').innerHTML=''}
-function say(t,un){hush();$('say').innerHTML=`<div class="toast"><span>${esc(t)}</span>${un?btn('undo','Cofnij'):''}</div>`;timer=setTimeout(hush,un?8000:4000)}
+function say(t,quiet){
+ // Zwykłe działania widać na ekranie, a cofa je przycisk u góry. Na dole pokazują się tylko ważne informacje.
+ hush();$('say').innerHTML=quiet?`<span class="sr">${esc(t)}</span>`:`<div class="toast"><span>${esc(t)}</span></div>`
+ timer=setTimeout(hush,4000)
+}
 let slow
 function net(){
  const s=store.status,n=$('net');let t='',c='net'
@@ -304,15 +308,16 @@ undo(){
  const b=H.pop();if(!b)return
  const lost=b.filter(c=>c.kind==='item'&&c.set.gone).map(c=>store.get('item',c.id)?.photo).filter(Boolean)
  store.change(b);if(lost.length)store.discard(lost).catch(()=>{})
- ui.sheet=null;draw();say('Cofnięte')
+ ui.sheet=null;draw();say('Cofnięte',true)
 },
 add(){ui.addBox=ui.tab==='boxes'?ui.box:null;ui.naming=false;open('add')},
 shoot(){open('shoot')},gallery(){$('files').value='';$('files').click()},
 async snap(){
  const c=camera.frame();if(!c)return say('Aparat jeszcze się włącza.')
  $('cam').classList.remove('flash');void $('cam').offsetWidth;$('cam').classList.add('flash');navigator.vibrate?.(20)
- await take(c).catch(()=>say('Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.'))
+ camera.relax();await take(c).catch(()=>say('Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.'))
 },
+zoom(d){const s=[.5,1,1.5,2,3,4,6,8],n=camera.zoomNow(),v=d==='+'?s.find(k=>k>n+.05):s.findLast(k=>k<n-.05);if(v)setZoom(v)},
 drop(i){const d=draft.splice(+i,1)[0];if(d)store.dropPhotos([d.photo]).catch(()=>{});keepDraft();strip()},
 next(){if(ui.addBox&&store.get('box',ui.addBox))return A.pack(ui.addBox);open('pack')},
 pack(b){ui.packBox=b==='new'?freeBox():b;open('review')},
@@ -407,6 +412,8 @@ async function lens(ready){
  try{
   if(!await camera.start(v))return
   t.textContent='';if(camera.hasTorch())$('cam').insertAdjacentHTML('beforeend','<button type="button" class="torch" id="torch">Światło</button>')
+  $('cam').insertAdjacentHTML('beforeend',`<div class="zoom">${btn('zoom:-','−','','aria-label="Oddal"')}<b id="zoomed" aria-live="polite"></b>${btn('zoom:+','+','','aria-label="Przybliż"')}</div>`)
+  setZoom(1);touch($('cam'))
   let on=false;if($('torch'))$('torch').onclick=()=>camera.torch(on=!on)
   ready?.()
  }catch(e){console.warn('aparat',e?.name);if(t.isConnected)t.textContent=e?.name==='NotAllowedError'?'Aparat jest zablokowany. Zezwól na aparat w ustawieniach telefonu albo użyj zdjęć z galerii.':'Nie mogę włączyć aparatu. Użyj zdjęć z galerii.'}
@@ -424,6 +431,39 @@ const After={
   }))
  },
  set(){if(navigator.onLine)store.cloudUsage().then(b=>{if($('space'))$('space').textContent='Zdjęcia zajmują '+Math.round(b/1e6)+' z 1000 MB.'}).catch(()=>{})}
+}
+function setZoom(v){
+ const r=camera.zoom(v),[a,b]=camera.zoomRange();if(!$('zoomed'))return
+ $('zoomed').textContent=r.toLocaleString('pl-PL',{maximumFractionDigits:1})+'×'
+ const [m,p]=$('cam').querySelectorAll('.zoom button');m.disabled=r<=a+.01;p.disabled=r>=b-.01
+}
+// Dwa palce przybliżają, jedno stuknięcie ustawia ostrość.
+function touch(el){
+ const at=new Map();let pinch=0,from=1,tap=null
+ const gap=()=>{const [p,q]=[...at.values()];return Math.hypot(p.x-q.x,p.y-q.y)}
+ el.addEventListener('pointerdown',e=>{
+  if(e.target.closest('button'))return
+  el.setPointerCapture(e.pointerId);at.set(e.pointerId,{x:e.clientX,y:e.clientY})
+  tap=at.size===1?{x:e.clientX,y:e.clientY}:null
+  if(at.size===2){pinch=gap();from=camera.zoomNow()}
+ })
+ el.addEventListener('pointermove',e=>{
+  if(!at.has(e.pointerId))return
+  at.set(e.pointerId,{x:e.clientX,y:e.clientY})
+  if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14)tap=null
+  if(at.size===2&&pinch>10)setZoom(from*gap()/pinch)
+ })
+ const end=e=>{if(!at.delete(e.pointerId))return;if(e.type==='pointerup'&&tap&&!at.size)sharpen(el,tap);tap=null}
+ el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)
+ el.addEventListener('wheel',e=>{e.preventDefault();setZoom(camera.zoomNow()*(e.deltaY<0?1.12:1/1.12))},{passive:false})
+}
+let told=false
+async function sharpen(el,p){
+ const r=el.getBoundingClientRect(),x=(p.x-r.left)/r.width,y=(p.y-r.top)/r.height
+ el.querySelector('.ring')?.remove();const ok=await camera.focus(x,y);if(!el.isConnected)return
+ if(!ok){if(!told){told=true;say('Ten aparat sam ustawia ostrość.')}return}
+ el.insertAdjacentHTML('beforeend',`<i class="ring" style="left:${x*100}%;top:${y*100}%"></i>`)
+ const ring=el.lastElementChild;setTimeout(()=>ring.remove(),1500)
 }
 let guessing=0
 async function guess(){
@@ -453,7 +493,7 @@ async function bring(work){
  try{
   const r=await work((i,n)=>{if($('bar')){$('bar').style.width=Math.round(100*i/n)+'%';$('busy').textContent=i+' z '+n}})
   if(!r.changes.length){ui.sheet=null;draw();return say('Wszystko już tu jest. Nic nie dodano.')}
-  ui.tab='find';act(r.changes,'Dodane: '+things(r.added)+(r.skipped?'. Były już wcześniej: '+r.skipped:''))
+  ui.tab='find';act(r.changes,'');say('Dodane: '+things(r.added)+(r.skipped?'. Były już wcześniej: '+r.skipped:''))
  }catch(e){console.warn(e);ui.sheet=null;draw();say(!navigator.onLine?'Do tego potrzebny jest internet.':/kopi|częś/i.test(e.message||'')?e.message:'Nie udało się wczytać. Nic nie zostało zmienione.')}
 }
 $('files').onchange=async e=>{
@@ -480,7 +520,7 @@ addEventListener('click',e=>{
  // Drugie szybkie stuknięcie w to samo miejsce nie cofa pierwszego ani nie trafia w sąsiednią rzecz.
  if(e.detail){
   const t=performance.now(),near=t-last.t<450&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30
-  if(near&&!['snap','big'].includes(k))return
+  if(near&&!['snap','big','zoom'].includes(k))return
   last={t,x:e.clientX,y:e.clientY}
  }
  i<0?A[s]():A[k](s.slice(i+1))

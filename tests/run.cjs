@@ -49,6 +49,16 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await pause(500);const cards=p.locator('#res .act');await cards.nth(1).click();await cards.nth(2).click();ok(await outs()===o0+3,'szybkie stuknięcia w różne rzeczy',await outs())
  for(let i=0;i<3;i++){await pause(500);await p.click('#top [data-a=undo]')}ok(await outs()===o0,'trzy razy Cofnij',await outs())
 
+ ok(!await p.locator('.toast').count()&&!await p.locator('#say button').count(),'bez paska i Cofnij na dole')
+ /* ---- wszystkie przyciski rzeczy widoczne ---- */
+ for(const [w,h,big] of [[390,800],[360,640],[320,568],[390,800,1],[360,640,1],[740,360],[1366,650]]){
+  await p.setViewportSize({width:w,height:h});await p.evaluate(async b=>{localStorage.setItem('grasiarnia-big',b?'1':'0')},big)
+  await pause(480);await p.click('[data-a="tab:boxes"]');await p.click('[data-a="tab:find"]');await p.locator('#res .open').first().click();await pause(120)
+  const r=await p.evaluate(()=>{const v=innerHeight,b=[...document.querySelectorAll('.sheet button')].map(e=>e.getBoundingClientRect()),i=document.querySelector('.hero').getBoundingClientRect();return {low:Math.round(Math.max(...b.map(x=>x.bottom))),v,n:b.length,photo:Math.round(i.height)}})
+  ok(r.low<=r.v&&r.n===5&&r.photo>90,`rzecz ${w}×${h}${big?' duże litery':''}: zdjęcie ${r.photo} px`,r);await shot(p,`rzecz-${w}x${h}${big?'-duze':''}`);await p.click('[data-a=close]')
+ }
+ await p.setViewportSize({width:390,height:800});await p.evaluate(()=>localStorage.removeItem('grasiarnia-big'));await pause(480);await p.click('[data-a="tab:boxes"]');await p.click('[data-a="tab:find"]')
+
  /* ---- karton, Wstecz w telefonie ---- */
  await tap(p,'Kartony','#nav');await pause(500);await shot(p,'04-kartony');await p.locator('#view .card').nth(1).click();ok(/Karton 02/.test(await text(p,'#view h2')),'otwarcie kartonu')
  await p.locator('#view .card .open').first().click();await p.waitForSelector('.sheet .hero img[src]');await pause(300);await shot(p,'05-rzecz')
@@ -71,7 +81,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  ok(await settle(p),'nowe zdjęcia wysłane');const n1=c.files.size;await p.click('#top [data-a=undo]');await settle(p);await pause(1500);ok(c.files.size===n1-6,'cofnięcie usuwa też pliki',[n1,c.files.size])
 
  /* ---- słaby internet ---- */
- c.down=true;await pause(300);await tap(p,'Szukaj','#nav');const t0=Date.now();await p.locator('#res .act').first().click();await p.waitForSelector('.toast');ok(Date.now()-t0<700,'stuknięcie bez sieci natychmiast',Date.now()-t0)
+ c.down=true;await pause(300);await tap(p,'Szukaj','#nav');const t0=Date.now();await p.locator('#res .act').first().click();await p.waitForFunction(()=>/Wyjęte|Odłożone/.test(document.querySelector('#say').textContent));ok(Date.now()-t0<700,'stuknięcie bez sieci natychmiast',Date.now()-t0)
  await pause(1500);ok(/Słaby internet/.test(await text(p,'#net')),'komunikat o słabym internecie',await text(p,'#net'))
  await tap(p,'Dodaj','#top');await p.setInputFiles('#files',{name:'x.jpg',mimeType:'image/jpeg',buffer:sample[5].jpg});await p.waitForSelector('#next button');await tap(p,/wybierz karton/);await p.locator('.bx').first().click();await tap(p,/Gotowe, dodaj/);await p.waitForSelector('.sheet',{state:'detached'});ok(await p.locator('text=Bez nazwy').count()>0,'dodanie bez sieci')
  await p.reload();await p.waitForSelector('#nav button');ok(await p.locator('text=Bez nazwy: 1 rzecz').count()===1,'po ponownym uruchomieniu dane są w telefonie')
@@ -118,6 +128,16 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
    const got=await text(w,'.sheet h2');ok(got===sample[1].name||got==='Króliczek pluszowy'||/Królik/.test(got),'rozpoznany rekwizyt: '+got,sample[1].name)
    ok((c.lastAi.references||[]).length>0&&c.lastAi.references.every(r=>r.length<125000)&&c.lastAi.photo.length<420000,'zdjęcia do AI mieszczą się w limicie')
    await w.goto(s.url+'?nosw');await w.waitForSelector('#nav button');await tap(w,'Dodaj','#top');await tap(w,'Aparat','.sheet');await w.waitForFunction(()=>document.querySelector('#cam video')?.videoWidth);await pause(300)
+   const mod=f=>w.evaluate(f),lab=()=>text(w,'#zoomed')
+   ok(await lab()==='1×','aparat zaczyna od 1×',await lab());await w.click('[data-a="zoom:+"]');await w.click('[data-a="zoom:+"]');ok(await lab()==='2×','przybliżanie przyciskiem',await lab())
+   const full=await mod(async()=>{const c=await import('./js/camera.js'),f=c.frame();return [f.width,document.querySelector('#cam video').videoWidth,document.querySelector('#cam video').style.transform,c.zoomRange()]});console.log('     zoom: '+JSON.stringify(full))
+   const pinch=await mod(()=>{const e=document.querySelector('#cam'),r=e.getBoundingClientRect(),y=r.top+r.height/2,m=r.left+r.width/2;e.setPointerCapture=()=>{};const f=(t,i,x)=>e.dispatchEvent(new PointerEvent(t,{pointerId:i,clientX:x,clientY:y,bubbles:true}));f('pointerdown',11,m-100);f('pointerdown',12,m+100);f('pointermove',11,m-75);f('pointermove',12,m+75);f('pointerup',11,m-75);f('pointerup',12,m+75);return document.querySelector('#zoomed').textContent});ok(pinch==='1,5×','dwa palce oddalają',pinch)
+   await w.evaluate(async()=>{const v=document.querySelector('#cam video'),P=MediaStreamTrack.prototype;window.wyslane=[];P.getCapabilities=()=>({zoom:{min:1,max:8,step:.1},torch:true,focusMode:['continuous','single-shot'],exposureMode:['continuous']});P.applyConstraints=async function(c){window.wyslane.push(c.advanced[0])};const g=navigator.mediaDevices.getSupportedConstraints();navigator.mediaDevices.getSupportedConstraints=()=>({...g,pointsOfInterest:true})})
+   await w.click('[data-a=close]');await pause(500);await w.click('[data-a=shoot]');await w.waitForSelector('#zoomed');await pause(400);await w.click('[data-a="zoom:+"]');await w.click('#torch')
+   const box=await w.locator('#cam').boundingBox();await w.mouse.click(box.x+box.width/2,box.y+box.height/2);await w.waitForSelector('.ring');await shot(w,'23-ostrosc')
+   const sent=await mod(()=>window.wyslane.at(-1));ok(sent.zoom===1.5&&sent.torch===true&&sent.focusMode==='single-shot'&&Math.abs(sent.pointsOfInterest[0].x-.5)<.02,'ostrość w punkcie nie gubi zoomu i światła',sent)
+   await w.reload();await w.waitForSelector('#nav button');await pause(300);await tap(w,'Dodaj','#top');await tap(w,'Aparat','.sheet');await w.waitForSelector('#zoomed');await pause(300)
+   const vis=await mod(()=>Math.max(...[...document.querySelectorAll('.sheet button')].map(e=>e.getBoundingClientRect().bottom))<=innerHeight);ok(vis,'aparat: przyciski widoczne')
    for(let i=0;i<3;i++){await w.click('[data-a=snap]');await pause(150)}await w.waitForFunction(()=>document.querySelectorAll('#strip button').length===3,null,{timeout:8000}).then(()=>ok(true,'trzy szybkie zdjęcia z aparatu'),()=>ok(false,'trzy szybkie zdjęcia'));await shot(w,'19-aparat')
    await w.reload();await w.waitForSelector('#nav button');await pause(500);await tap(w,'Dodaj','#top');ok(await w.locator('#strip button').count()===3,'niedokończone zdjęcia nie giną')
   }
