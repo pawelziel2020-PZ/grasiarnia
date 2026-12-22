@@ -4,8 +4,8 @@ import * as store from './store.js'
 import * as camera from './camera.js'
 import * as ai from './ai.js'
 import {find,fold} from './search.js'
-import {palette} from './colors.js'
-import {decode,prepare} from './image.js'
+import {palette,closest} from './colors.js'
+import {decode,prepare,shrink} from './image.js'
 
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const I=(p,s=26)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`
@@ -34,7 +34,14 @@ const title=(t,back,extra='')=>`<div class="head">${back?btn(back,I(P.back),'ic'
 const close=btn('close',I(P.x),'ic','aria-label="Zamknij"')
 const pop=(name,h,cls='')=>`<div class="veil" data-veil><div class="sheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(name)}">${title(name,'',close)}${h}</div></div>`
 const field=(l,v='',x='')=>`<label class="f">${l}<input id="nm" autocomplete="off" value="${esc(v)}" ${x}></label>`
-const dots=(act,list,on)=>list.map(c=>btn(act+':'+c,`<i style="background:${palette.get(c)}">${I(P.ok,20)}</i>`,'dot',`aria-label="${c}" title="${c}" aria-pressed="${on.includes(c)}"`)).join('')
+// Kolor podstawowy ma za klucz swoją nazwę, własny ma numer, więc zmiana nazwy nie rusza rzeczy.
+const allColors=()=>[...palette.keys(),...store.colors().map(c=>c.id)]
+const colorName=c=>palette.has(c)?c:store.get('color',c)?.name||''
+const colorHex=c=>palette.get(c)||store.get('color',c)?.hex
+const withColor=c=>store.items().filter(x=>(x.colors||[]).includes(c))
+const swatch=h=>`<i class="sw1" style="background:${h}"></i>`
+const dots=(act,list,on)=>list.map(c=>{const n=esc(colorName(c));return btn(act+':'+c,`<i style="background:${colorHex(c)}">${I(P.ok,20)}</i>`,'dot',`aria-label="${n}" title="${n}" aria-pressed="${on.includes(c)}"`)}).join('')
+const OWN_MAX=8
 const group=a=>[...new Set(a.map(x=>x.box))].sort().map(b=>[b,a.filter(x=>x.box===b)])
 const listItems=s=>(s?.items||[]).map(i=>store.get('item',i)).filter(x=>x&&!x.deleted)
 const cur=()=>store.get('session',ui.ses)
@@ -57,7 +64,7 @@ const grid=a=>`<div class="grid">${a.slice(0,ui.shown).map(card).join('')}</div>
 function found(){
  let a=store.items()
  if(ui.tag)a=a.filter(x=>(x.tags||[]).some(t=>sameTag(t,ui.tag)))
- a=find(a,ui.q,boxName)
+ a=find(a,ui.q,boxName,colorName)
  if(ui.colors.length){
   const hits=x=>ui.colors.filter(c=>(x.colors||[]).includes(c)).length,first=x=>ui.colors.includes(x.colors?.[0])?1:0
   a=a.filter(hits);if(!ui.q)a.sort((x,y)=>hits(y)-hits(x)||first(y)-first(x))
@@ -65,8 +72,8 @@ function found(){
  return a
 }
 function results(){
- const a=found(),what=[ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors].filter(Boolean).join(' + ')
- if(a.length)return `<div class="bar"><span>${things(a.length)}${ui.colors.length?' · '+ui.colors.join(', ').toLowerCase():''}</span>${ui.sel?'':btn('select','Zaznacz kilka','link')}</div>`+grid(a)
+ const a=found(),what=[ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors.map(colorName)].filter(Boolean).join(' + ')
+ if(a.length)return `<div class="bar"><span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Zaznacz kilka','link')}</div>`+grid(a)
  return `<div class="empty"><b>Nic nie pasuje</b>${esc(what)}<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`
 }
 const V={
@@ -75,7 +82,7 @@ find(){
  if(!all.length)return !store.status.ready?`<div class="empty"><b>Wczytuję Twoje rzeczy…</b></div>`:`<div class="empty"><b>Tu będą Twoje rekwizyty</b>Zacznij od przeniesienia rzeczy ze starej aplikacji albo dodaj pierwsze zdjęcia.<div class="stack">${btn('oldapp','Przenieś ze starej aplikacji','main')}${btn('add','Dodaj zdjęcia','sec')}</div></div>`
  const used=new Set(all.flatMap(x=>x.colors||[])),tags=allTags().slice(0,14),none=all.filter(x=>!x.name).length
  return `${ui.sel?`<h2>${ui.target?'Co zabierasz?':'Stuknij zdjęcia'}</h2>`:''}<div class="find">${I(P.find)}<input id="q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Czego szukasz?" aria-label="Czego szukasz?" value="${esc(ui.q)}">${btn('clearq',I(P.x),'hb','aria-label="Wyczyść" id="cl"'+(ui.q?'':' hidden'))}</div>
- <div class="dots row" style="margin-top:10px" role="group" aria-label="Kolory">${dots('color',[...palette.keys()].filter(c=>used.has(c)||ui.colors.includes(c)),ui.colors)}</div>
+ <div class="dots row" style="margin-top:10px" role="group" aria-label="Kolory">${dots('color',allColors().filter(c=>used.has(c)||ui.colors.includes(c)),ui.colors)}</div>
  ${tags.length?`<div class="chips row" style="margin-top:0">${['',...tags].map(t=>btn('tag:'+t,esc(t||'Wszystko'),'chip',`aria-pressed="${t?sameTag(ui.tag,t):!ui.tag}"`)).join('')}</div>`:''}
  ${none&&!ui.sel?btn('nameless',`<span>Bez nazwy: ${things(none)}</span>Nazwij`,'notice'):''}<div id="res">${results()}</div>`
 },
@@ -108,7 +115,14 @@ const boxTiles=(act,skip)=>`<div class="boxes">${store.boxes().filter(b=>b.id!==
 function freeBox(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!store.get('box',n))return n}}
 const W={
 item(){const x=store.get('item',ui.id),scan=ui.scanned;return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?scan?'Wraca do: ':'Teraz wyjęte. Wraca do: ':scan?'Jest już odłożone: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${scan?x.out?btn('packup','Zapakuj do '+x.box,'main'):btn('scan','Skanuj dalej','main'):btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?(scan?'Zapakuj do innego kartonu':'Odłóż do innego kartonu'):'Przenieś do innego kartonu','sec')}</div></div>`,'fit')},
-edit(){const x=store.get('item',ui.id),e=ui.edit,tags=[...e.tags,...allTags().filter(t=>!e.tags.some(k=>sameTag(k,t)))].slice(0,Math.max(16,e.tags.length));return pop('Edytuj',`<div class="rev" style="padding:0;background:none">${pic(x)}<div>${btn('onephoto','Zmień zdjęcie','sec')}</div></div>${field('Nazwa',e.name,'maxlength="90"')}${btn('hint','Podpowiedz nazwę','link')}<h3>Kolor</h3><div class="dots wrap">${dots('ecolor',[...palette.keys()],e.colors)}</div><h3>Okazja i rodzaj</h3><div class="chips">${tags.map(t=>btn('etag:'+t,esc(t),'chip',`aria-pressed="${e.tags.includes(t)}"`)).join('')}</div><label class="f">Własne słowo<input id="tg" autocomplete="off" maxlength="40" placeholder="np. Komunia"></label><div class="stack">${btn('del','Usuń tę rzecz','link')}</div><div class="stick">${btn('save','Zapisz','main')}</div>`)},
+edit(){const x=store.get('item',ui.id),e=ui.edit,tags=[...e.tags,...allTags().filter(t=>!e.tags.some(k=>sameTag(k,t)))].slice(0,Math.max(16,e.tags.length));return pop('Edytuj',`<div class="rev" style="padding:0;background:none">${pic(x)}<div>${btn('onephoto','Zmień zdjęcie','sec')}</div></div>${field('Nazwa',e.name,'maxlength="90"')}${btn('hint','Podpowiedz nazwę','link')}<h3>Kolor</h3><div class="dots wrap">${dots('ecolor',allColors(),e.colors)}</div>${btn('picker','Pobierz ze zdjęcia','link')}<h3>Okazja i rodzaj</h3><div class="chips">${tags.map(t=>btn('etag:'+t,esc(t),'chip',`aria-pressed="${e.tags.includes(t)}"`)).join('')}</div><label class="f">Własne słowo<input id="tg" autocomplete="off" maxlength="40" placeholder="np. Komunia" value="${esc(e.word||'')}"></label><div class="stack">${btn('del','Usuń tę rzecz','link')}</div><div class="stick">${btn('save','Zapisz','main')}</div>`)},
+picker:()=>pop('Pobierz kolor',`<div class="hero pick" id="pick"><canvas id="photo" role="img" aria-label="Zdjęcie rzeczy"></canvas><canvas id="loupe" width="132" height="132" hidden></canvas></div><p class="where found" id="found" role="status">Wczytuję zdjęcie…</p><div class="stack" style="margin:0">${btn('pickuse','Użyj tego koloru','main','id="pickuse" disabled')}${btn('picknew','Zapisz jako nowy kolor','sec','id="picknew" disabled')}</div>`,'fit'),
+newcolor:()=>pop('Nowy kolor',`<p class="where found">${swatch(ui.pick)}<span>Pokaże się przy wyszukiwarce, a nowe zdjęcia dostaną go same.</span></p>${field('Jak go nazwać?','','maxlength="24" placeholder="np. Szałwiowy"')}<p id="wrong" class="wrong" role="alert"></p><div class="stack">${btn('makecolor','Zapisz kolor','main')}</div>`),
+owncolors(){
+ const a=store.colors()
+ return pop('Własne kolory',`${ui.colorNote?`<div class="notice" role="status"><span>${esc(ui.colorNote)}</span>${btn('colorundo','Cofnij','link')}</div>`:''}${a.length?a.map(c=>btn('coloropen:'+c.id,`${swatch(c.hex)}<span class="n">${esc(c.name)}</span><small style="font-weight:400">${things(withColor(c.id).length)}</small>`,'item" style="min-height:60px;padding-left:16px')).join(''):'<div class="empty"><b>Nie ma jeszcze własnych kolorów</b>Otwórz rzecz, stuknij Edytuj, a pod kolorami „Pobierz ze zdjęcia”.</div>'}`)
+},
+owncolor(){const c=store.get('color',ui.color);return pop('Kolor „'+c.name+'”',`<p class="where found">${swatch(c.hex)}<span>Ma go: ${things(withColor(c.id).length)}.</span></p>${field('Nazwa koloru',c.name,'maxlength="24"')}<p id="wrong" class="wrong" role="alert"></p><div class="stack">${btn('colorsave','Zapisz nazwę','main')}${btn('colordel','Usuń kolor','sec')}</div><p class="sim">Po usunięciu te rzeczy dostaną najbliższy kolor: ${closest(c.hex,true).id}.</p>`)},
 move:()=>pop('Do którego kartonu?',boxTiles('moveto',store.get('item',ui.id).box)),
 choose:()=>pop('Do której sesji?',`<div class="stack" style="margin:0">${store.sessions().filter(s=>!s.done).map(s=>btn('into:'+s.id,esc(s.name),'sec')).join('')}${btn('sheet:newses','Nowa sesja','main')}</div>`),
 newses(){const y=new Date().getFullYear(),m=new Date().getMonth(),n=[['Wielkanoc '+(m>4?y+1:y)],['Komunie '+(m>5?y+1:y)],['Boże Narodzenie '+y],['Noworodki']];return pop('Nowa sesja',`${field('Jak ją nazwać?','','maxlength="60" placeholder="np. Wielkanoc"')}<div class="chips">${n.map(t=>btn('name:'+t,t,'chip')).join('')}</div><div class="stack">${btn('makeses',ui.sel?.length?'Utwórz i dodaj ('+ui.sel.length+')':'Dalej: wybierz rzeczy','main')}</div>`)},
@@ -128,7 +142,7 @@ boxname:()=>pop('Opis kartonu '+ui.box,`${field('Co jest w środku?',boxName(ui.
 print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stick stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
 wait:()=>pop(ui.wait,`<p class="where" id="busy">Przygotowuję…</p><div class="prog"><i id="bar" style="width:4%"></i></div>`),
 file(){const f=ui.file;return pop('Gotowe',`<p class="where">${esc(f.note||f.name)}</p><a class="main" style="display:grid;place-items:center;text-decoration:none" href="${f.url}" download="${esc(f.name)}">Zapisz plik</a><div class="stack">${navigator.canShare?.({files:[f.file]})?btn('share','Udostępnij lub drukuj','sec'):f.file.type==='application/pdf'?`<a class="sec" style="display:grid;place-items:center;text-decoration:none" target="_blank" href="${f.url}">Otwórz i drukuj</a>`:''}</div>`)},
-set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('tags','Tagi ('+allTags().length+')','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
+set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('tags','Tagi ('+allTags().length+')','sec')}${btn('owncolors','Własne kolory ('+store.colors().length+')','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
 install(){
  const a=navigator.userAgent,ios=/iPhone|iPad/.test(a)||/Macintosh/.test(a)&&navigator.maxTouchPoints>1
  const steps=ios?['Otwórz tę stronę w Safari.','Stuknij Udostępnij (kwadrat ze strzałką w górę).','Wybierz „Do ekranu początkowego”.']
@@ -267,7 +281,28 @@ one(i){ui.sel=[i];ui.single=true;open(store.sessions().some(s=>!s.done)?'choose'
 item(i){ui.scanned=['guess','options'].includes(ui.sheet);ui.id=i;open('item')},
 sheet(s){open(s)},
 edit(){const x=store.get('item',ui.id);ui.edit={name:x.name||'',tags:[...(x.tags||[])],colors:[...(x.colors||[])]};open('edit')},
-keepName(){if($('nm')&&ui.edit)ui.edit.name=$('nm').value},
+keepName(){if($('nm')&&ui.edit)ui.edit.name=$('nm').value;if($('tg')&&ui.edit)ui.edit.word=$('tg').value},
+picker(){A.keepName();ui.pick=null;open('picker')},
+pickuse(){useColor(closest(ui.pick).id)},
+picknew(){open('newcolor');$('nm').focus()},
+makecolor(){
+ const name=colorTitle();if(!name)return
+ const id=uid();act([{kind:'color',id,set:{name,hex:ui.pick,at:Date.now()}}],'Dodano kolor '+name);useColor(id)
+},
+owncolors(){ui.colorNote='';open('owncolors')},
+coloropen(c){ui.color=c;open('owncolor')},
+colorsave(){
+ const c=store.get('color',ui.color),name=colorTitle(c.id);if(!name)return
+ if(name!==c.name){act([{kind:'color',id:c.id,set:{name}}],'');ui.colorNote='Zmieniono na „'+name+'”.'}
+ open('owncolors')
+},
+colordel(){
+ const c=store.get('color',ui.color),to=closest(c.hex,true).id
+ ui.colors=ui.colors.filter(k=>k!==c.id)
+ act([...[...store.items(),...store.trash()].filter(x=>x.colors?.includes(c.id)).map(x=>({kind:'item',id:x.id,set:{colors:[...new Set(x.colors.map(k=>k===c.id?to:k))]}})),{kind:'color',id:c.id,set:{gone:true}}],'')
+ ui.colorNote='Usunięto kolor „'+c.name+'”.';open('owncolors')
+},
+colorundo(){A.undo();ui.colorNote='';open('owncolors')},
 etag(t){A.keepName();const own=$('tg').value;ui.edit.tags=toggle(ui.edit.tags,t,sameTag);sheet();$('tg').value=own},
 ecolor(c){A.keepName();const own=$('tg').value;ui.edit.colors=ui.edit.colors.includes(c)?ui.edit.colors.filter(k=>k!==c):[...ui.edit.colors,c].slice(-3);sheet();$('tg').value=own},
 async hint(){
@@ -388,7 +423,7 @@ async logoutok(){pref.set('uid',null);await client.auth.signOut({scope:'local'})
 close(){
  if(ui.sheet==='review'&&ui.naming){draft=[];ui.naming=false;loadDraft()}
  if(ui.single){ui.sel=null;ui.single=false}
- const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set',tags:'set',tagedit:'tags'}[ui.sheet]
+ const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set',tags:'set',tagedit:'tags',picker:'edit',newcolor:'picker',owncolors:'set',owncolor:'owncolors'}[ui.sheet]
  ui.sheet=back&&(back!=='item'||store.get('item',ui.id))?back:null
  ui.sheet?sheet():draw();if(late&&!ui.sheet)remote();route()
 }}
@@ -437,7 +472,48 @@ async function lens(ready){
   ready?.()
  }catch(e){console.warn('aparat',e?.name);if(t.isConnected)t.textContent=e?.name==='NotAllowedError'?'Aparat jest zablokowany. Zezwól na aparat w ustawieniach telefonu albo użyj zdjęć z galerii.':'Nie mogę włączyć aparatu. Użyj zdjęć z galerii.'}
 }
+/* ---------- próbnik koloru ---------- */
+function useColor(id){const c=ui.edit.colors;if(!c.includes(id))ui.edit.colors=[...c,id].slice(-3);open('edit')}
+function colorTitle(mine){
+ const v=$('nm').value.replace(/\s+/g,' ').trim().slice(0,24),wrong=t=>{$('wrong').textContent=t;$('nm').focus();return ''}
+ if(!v){return wrong('Wpisz nazwę koloru.')}
+ if(allColors().some(c=>c!==mine&&fold(colorName(c))===fold(v))){return wrong('Kolor „'+v+'” już jest. Wpisz inną nazwę.')}
+ return v
+}
+async function pickColor(){
+ const box=$('pick'),c=$('photo'),lens=$('loupe'),x=store.get('item',ui.id);let src
+ try{const im=await decode(await store.photo(x.photo,'full'));src=shrink(im,1280);im.close?.()}
+ catch{if(box.isConnected)$('found').textContent='Nie mogę wczytać zdjęcia. Spróbuj, gdy będzie internet.';return}
+ if(!box.isConnected)return
+ c.width=src.width;c.height=src.height
+ const g=c.getContext('2d',{willReadFrequently:true}),z=lens.getContext('2d');g.drawImage(src,0,0)
+ // Średnia z małego pola: faktura i szum zdjęcia nie zmieniają odczytu.
+ const r=Math.max(2,Math.round(Math.max(c.width,c.height)/200))
+ const show=()=>{
+  const n=closest(ui.pick),name=colorName(n.id),near=n.diff<5,full=store.colors().length>=OWN_MAX
+  $('found').innerHTML=swatch(ui.pick)+`<span>${near?'Masz już taki kolor: ':'Najbliższy: '}<b>${esc(name)}</b>${!near&&full?'<small>Masz już '+OWN_MAX+' własnych kolorów. Zbędne usuniesz w Ustawieniach.</small>':''}</span>`
+  $('pickuse').textContent='Użyj: '+name;$('pickuse').disabled=false;$('picknew').disabled=near||full
+ }
+ const at=e=>{
+  const b=c.getBoundingClientRect(),k=Math.min(b.width/c.width,b.height/c.height),lim=(v,max)=>Math.min(max-1,Math.max(0,Math.round(v)))
+  const px=lim((e.clientX-b.left-(b.width-c.width*k)/2)/k,c.width),py=lim((e.clientY-b.top-(b.height-c.height*k)/2)/k,c.height)
+  const x0=Math.max(0,px-r),y0=Math.max(0,py-r),d=g.getImageData(x0,y0,Math.min(c.width,px+r+1)-x0,Math.min(c.height,py+r+1)-y0).data,s=[0,0,0]
+  for(let i=0;i<d.length;i+=4)for(let j=0;j<3;j++)s[j]+=d[i+j]
+  ui.pick='#'+s.map(v=>Math.round(v/(d.length/4)).toString(16).padStart(2,'0')).join('')
+  const o=box.getBoundingClientRect(),fx=((b.width-c.width*k)/2+b.left-o.left+px*k)/o.width,fy=((b.height-c.height*k)/2+b.top-o.top+py*k)/o.height
+  const w=r*8;z.imageSmoothingEnabled=false;z.fillStyle='#fff';z.fillRect(0,0,132,132);z.drawImage(src,px-w/2,py-w/2,w,w,0,0,132,132)
+  z.lineWidth=2;for(const [col,m] of [['#fff',18],['#000',16]]){z.strokeStyle=col;z.beginPath();z.arc(66,66,m,0,7);z.stroke()}
+  // Lupa jest nad palcem, a przy górnej krawędzi pod nim.
+  lens.hidden=false;lens.style.cssText=`left:${Math.min(.82,Math.max(.18,fx))*100}%;top:${fy*100}%;border-color:${ui.pick}`;lens.className=e.clientY-o.top<150?'low':'';show()
+ }
+ let on=false
+ box.onpointerdown=e=>{on=true;box.setPointerCapture(e.pointerId);at(e)}
+ box.onpointermove=e=>{if(on)at(e)}
+ box.onpointerup=box.onpointercancel=()=>{on=false}
+ if(ui.pick)show();else $('found').textContent='Dotknij koloru na zdjęciu. Możesz przesuwać palec.'
+}
 const After={
+ picker:pickColor,
  add:strip,shoot(){strip();lens()},
  scan(){
   ai.model().catch(()=>{})

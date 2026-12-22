@@ -11,11 +11,11 @@ function near(a,b){
  return Math.min(...p.slice(-3))<=1?1:9
 }
 const cache=new WeakMap()
-export function find(items,query,boxName){
+export function find(items,query,boxName,colorName=c=>c){
  const q=words([query]);if(!q.length)return items
  return items.map(x=>{
-  const box=boxName(x.box);let c=cache.get(x)
-  if(!c||c.box!==box){c={box,own:words([x.name,x.box,...(x.tags||[]),...(x.colors||[])]),far:words(['karton',box,(x.tags||[]).some(t=>/narodzen|wielkan/i.test(t))?'święta':''])};cache.set(x,c)}
+  const box=boxName(x.box),dye=(x.colors||[]).map(colorName),key=box+'|'+dye;let c=cache.get(x)
+  if(!c||c.key!==key){c={key,own:words([x.name,x.box,...(x.tags||[]),...dye]),far:words(['karton',box,(x.tags||[]).some(t=>/narodzen|wielkan/i.test(t))?'święta':''])};cache.set(x,c)}
   let score=0
   for(const w of q)score+=Math.min(...c.own.map(v=>near(w,v)),...c.far.map(v=>near(w,v)+1.5),9)
   return [x,score]

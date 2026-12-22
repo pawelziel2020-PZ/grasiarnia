@@ -15,7 +15,7 @@ export async function save(progress){
   await w.add('zdjecia/'+x.id+'.jpg',await store.photo(x.photo,'full'))
  }
  const strip=({kind,photo,...x})=>x
- await w.add('katalog.json',new Blob([JSON.stringify({app:'grasiarnia',version:6,items:items.map(strip),boxes:store.boxes().map(strip),sessions:store.sessions().map(strip)})]))
+ await w.add('katalog.json',new Blob([JSON.stringify({app:'grasiarnia',version:6,items:items.map(strip),boxes:store.boxes().map(strip),sessions:store.sessions().map(strip),ownColors:store.colors().map(strip)})]))
  return w.close()
 }
 
@@ -45,6 +45,7 @@ async function put(data,photoOf,progress){
  const need=new Set(data.items.map(x=>x.box))
  for(const b of [...data.boxes,...[...need].map(id=>({id,name:''}))])if(!store.get('box',b.id)&&!changes.some(c=>c.kind==='box'&&c.id===b.id))changes.push({kind:'box',id:b.id,set:{name:b.name||''}})
  for(const s of data.sessions)if(!store.get('session',s.id))changes.push({kind:'session',id:s.id,set:{name:s.name,items:s.items,done:!!s.done,at:s.at||Date.now()}})
+ for(const c of data.ownColors||[])if(!store.get('color',c.id))changes.push({kind:'color',id:c.id,set:{name:c.name,hex:c.hex,at:c.at||Date.now()}})
  await store.queueUpload(photos)
  return {changes,added:fresh.length,skipped:data.items.length-fresh.length}
 }
@@ -59,7 +60,8 @@ export async function load(files,progress){
  }
  if(first.app==='grasiarnia'){
   const ok=items.filter(x=>/^[A-Za-z0-9-]{1,40}$/.test(x.id)&&boxOk(x.box)).map(x=>({...x,name:String(x.name||'').slice(0,90),tags:texts(x.tags,12),colors:texts(x.colors,3)}))
-  return put({items:ok,boxes:(first.boxes||[]).filter(b=>boxOk(b.id)),sessions:(first.sessions||[]).filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)&&Array.isArray(s.items))},x=>where.get(x.id).get('zdjecia/'+x.id+'.jpg'),progress)
+  return put({items:ok,boxes:(first.boxes||[]).filter(b=>boxOk(b.id)),sessions:(first.sessions||[]).filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)&&Array.isArray(s.items)),
+   ownColors:(Array.isArray(first.ownColors)?first.ownColors:[]).filter(c=>/^[A-Za-z0-9-]{1,40}$/.test(c?.id)&&/^#[0-9a-f]{6}$/.test(c.hex)&&typeof c.name==='string').map(c=>({...c,name:c.name.slice(0,24)}))},x=>where.get(x.id).get('zdjecia/'+x.id+'.jpg'),progress)
  }
  if((first.parts||1)!==new Set(zips).size)throw Error('Kopia ma '+first.parts+' części. Zaznacz wszystkie naraz.')
  return put(oldShape(items,first.boxes,first.names),x=>where.get(x.old.id).get(x.old.box+'/'+x.old.id+'.jpg'),progress)

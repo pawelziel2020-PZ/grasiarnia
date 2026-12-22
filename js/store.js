@@ -56,6 +56,7 @@ export const items=()=>list('item').filter(x=>!x.deleted).sort((a,b)=>(b.at||0)-
 export const trash=()=>list('item').filter(x=>x.deleted)
 export const boxes=()=>list('box').sort((a,b)=>a.id<b.id?-1:1)
 export const sessions=()=>list('session').sort((a,b)=>(b.at||0)-(a.at||0))
+export const colors=()=>list('color').filter(x=>/^#[0-9a-f]{6}$/.test(x.hex)).sort((a,b)=>(a.at||0)-(b.at||0)||(a.id<b.id?-1:1))
 export const get=(kind,id)=>{const x=view.get(kind+'/'+id);return x&&!x.gone?x:null}
 export const known=(kind,id)=>view.has(kind+'/'+id)
 

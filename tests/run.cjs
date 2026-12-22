@@ -1,4 +1,4 @@
-// Uruchomienie: node tests/run.cjs [glowne|qr|rzecz|offline|wersja]  (bez nazwy: wszystkie po kolei)
+// Uruchomienie: node tests/run.cjs [glowne|kolory|qr|rzecz|offline|wersja]  (bez nazwy: wszystkie po kolei)
 const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID,next}=require('./fake.cjs')
 const out=process.env.OUT||path.join(require('os').tmpdir(),'grasiarnia-test');fs.mkdirSync(out,{recursive:true})
 let bad=0;const ok=(v,t,x='')=>{console.log((v?'ok   ':'BŁĄD ')+t+(v?'':'  '+JSON.stringify(x)));if(!v)bad++}
@@ -121,6 +121,43 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await pause(500);await p.locator('#res .open').first().click();await tap(p,'Edytuj','.sheet');await pause(400);await shot(p,'15-edycja');await tap(p,'Usuń','.sheet');const f0=c.files.size;await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');await tap(p,'Opróżnij kosz','.sheet');await pause(500);await tap(p,/Tak, usuń/);await pause(2500);ok(c.files.size===f0-2,'opróżniony kosz usuwa pliki',[f0,c.files.size])
  await p.click('[data-a="sheet:set"]');await pause(500);await p.click('.sw');await p.click('[data-a=close]');await pause(300);await shot(p,'16-duze-litery')
  ok(!p.errors.length,'brak błędów w konsoli',p.errors)
+ }
+ if(run('kolory')){
+ /* ---- próbnik i własne kolory ---- */
+ const k=cloud();k.old=c.old;sample.forEach((x,i)=>k.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg));const p=await newPage(k);await bring(p)
+ const st=f=>p.evaluate(f),own=()=>st(async()=>(await import('./js/store.js')).colors().map(x=>x.name+' '+x.hex)),of=()=>p.evaluate(async i=>(await import('./js/store.js')).get('item',i).colors,id)
+ await p.fill('#q','miś');const id=(await p.locator('#res .open').first().getAttribute('data-a')).slice(5);await p.locator('#res .open').first().click();const c0=await of()
+ await pause(460);await tap(p,'Edytuj','.sheet');await p.fill('#nm','Miś testowy');await p.fill('#tg','Testowe');await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await p.waitForFunction(()=>/Dotknij/.test(document.querySelector('#found').textContent))
+ ok(await p.locator('#pickuse').isDisabled(),'przed wyborem przyciski nieaktywne')
+ // znany kolor w znanym miejscu: lewa połowa szałwiowa, prawa czerwona
+ await p.evaluate(async i=>{const s=await import('./js/store.js'),c=document.createElement('canvas');c.width=1200;c.height=900;const g=c.getContext('2d');g.fillStyle='#9caf88';g.fillRect(0,0,600,900);g.fillStyle='#d83633';g.fillRect(600,0,600,900);window.proba=await new Promise(r=>c.toBlob(r,'image/jpeg',.95));const n=await s.addPhoto(proba,proba);s.change([{kind:'item',id:i,set:{photo:n}}])},id)
+ await pause(460);await p.click('[data-a=close]');ok(await p.locator('#nm').inputValue()==='Miś testowy'&&await p.locator('#tg').inputValue()==='Testowe','powrót nie gubi wpisanego tekstu')
+ const go=async(fx,fy=.5)=>{await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await p.waitForFunction(()=>/Dotknij/.test(document.querySelector('#found').textContent));const r=await p.locator('#photo').boundingBox();await p.mouse.move(r.x+r.width*.5,r.y+r.height*.5);await p.mouse.down();await p.mouse.move(r.x+r.width*fx,r.y+r.height*fy,{steps:4});return r}
+ await go(.25);await shot(p,'29-probnik');await p.mouse.up();ok(!await p.locator('#picknew').isDisabled()&&/Najbliższy/.test(await text(p,'#found')),'szałwiowy to nowy odcień',await text(p,'#found'))
+ const fits=[];for(const [w,h] of [[390,800],[320,568],[740,360]]){await p.setViewportSize({width:w,height:h});await pause(80);fits.push(await st(()=>Math.max(...[...document.querySelectorAll('.sheet button')].map(e=>e.getBoundingClientRect().bottom))<=innerHeight&&document.querySelector('#photo').getBoundingClientRect().height>100))}ok(fits.every(Boolean),'próbnik mieści się na ekranie',fits);await p.setViewportSize({width:390,height:800})
+ await pause(460);await tap(p,'Zapisz jako nowy kolor');await p.fill('#nm','zielony');await pause(460);await tap(p,'Zapisz kolor');await shot(p,'36-powtorzona');ok(/już jest/.test(await text(p,'#wrong')),'nazwa nie może się powtórzyć')
+ await p.fill('#nm','Szałwiowy');await shot(p,'30-nowy-kolor');await pause(460);await tap(p,'Zapisz kolor');const o1=await own();ok(o1.length===1&&/^Szałwiowy #9[b-d]a[e-f0]8[7-9]$|^Szałwiowy #9[b-d]b08[7-9]$/.test(o1[0]),'odczytany kolor zgadza się ze zdjęciem',o1)
+ ok(await p.locator('.sheet .dot[aria-label="Szałwiowy"][aria-pressed=true]').count()===1&&await p.locator('#nm').inputValue()==='Miś testowy','nowy kolor zaznaczony w edycji');await shot(p,'31-edycja-kolor')
+ await go(.25,.4);await p.mouse.up();ok(/Masz już taki kolor: *Szałwiowy/.test(await text(p,'#found'))&&await p.locator('#picknew').isDisabled(),'drugi raz ten sam odcień: podpowiada istniejący',await text(p,'#found'))
+ await pause(460);await p.click('#pickuse');await go(.75);await p.mouse.up();ok(await text(p,'#pickuse')==='Użyj: Czerwony','kolor z listy rozpoznany',await text(p,'#pickuse'));await pause(460);await p.click('#pickuse');await pause(460);await tap(p,'Zapisz','.sheet .stick')
+ const it=await p.evaluate(async i=>{const x=(await import('./js/store.js')).get('item',i);return [x.name,x.tags.includes('Testowe'),x.colors.length<=3,x.colors.includes('Czerwony')]},id);ok(it[0]==='Miś testowy'&&it[1]&&it[2]&&it[3],'zapisana rzecz',it)
+ await p.fill('#q','');await p.click('#view .dot[aria-label="Szałwiowy"]');ok(/1 rzecz · szałwiowy/.test(await text(p,'#res .bar')),'filtr po własnym kolorze',await text(p,'#res .bar'));await shot(p,'32-filtr');await pause(460);await p.click('#view .dot[aria-label="Szałwiowy"]')
+ await p.fill('#q','szalwiowy');ok(await p.locator('#res .card').count()===1,'szukanie po nazwie koloru');await p.fill('#q','')
+ const auto=await st(async()=>{const {prepare,decode}=await import('./js/image.js'),{colors}=await import('./js/store.js'),c=document.createElement('canvas');c.width=c.height=600;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,600,600);g.fillStyle='#9caf88';g.beginPath();g.arc(300,300,190,0,7);g.fill();return [(await prepare(c)).colors[0]===colors()[0].id,(await prepare(await decode(window.proba))).colors.length]});ok(auto[0],'nowe zdjęcie samo dostaje własny kolor',auto)
+ ok(await settle(p)&&[...k.rows.values()].some(r=>r.kind==='color'),'kolor wysłany do chmury')
+ const p2=await newPage(k);await login(p2);await p2.waitForSelector('#view .dot[aria-label="Szałwiowy"]');ok(true,'kolor widać na drugim urządzeniu');await p2.context().close()
+ await pause(460);await p.click('[data-a="sheet:set"]');await tap(p,'Zapisz kopię zapasową','.sheet');await p.waitForSelector('.sheet a.main',{timeout:30000});const [d]=await Promise.all([p.waitForEvent('download'),p.click('.sheet a.main')]),zip=path.join(out,'kopia-kolory.zip');await d.saveAs(zip);await p.click('[data-a=close]')
+ const p3=await newPage(cloud());await login(p3);await p3.waitForSelector('text=Tu będą');await p3.setInputFiles('#zips',zip);await p3.waitForSelector('#view .dot[aria-label="Szałwiowy"]',{timeout:30000});ok(true,'własny kolor wraca z kopii');await p3.context().close()
+ /* limit */
+ await st(async()=>{const s=await import('./js/store.js');s.change([1,2,3,4,5,6,7].map(i=>({kind:'color',id:'lim-'+i,set:{name:'Limit '+i,hex:'#0000'+(16*i+15).toString(16).padStart(2,'0'),at:9e12+i}})))})
+ await p.locator('[data-a="item:'+id+'"]').first().click();await pause(460);await tap(p,'Edytuj','.sheet');await p.evaluate(async()=>{const s=await import('./js/store.js'),c=document.createElement('canvas');c.width=c.height=400;const g=c.getContext('2d');g.fillStyle='#e8b9a0';g.fillRect(0,0,400,400);window.nowe=await new Promise(r=>c.toBlob(r,'image/jpeg',.95));window.nowe=await s.addPhoto(window.nowe,window.nowe)});await p.evaluate(async i=>(await import('./js/store.js')).change([{kind:'item',id:i,set:{photo:window.nowe}}]),id)
+ await go(.5);await p.mouse.up();ok(await p.locator('#picknew').isDisabled()&&/8 własnych/.test(await text(p,'#found')),'limit 8 własnych kolorów',await text(p,'#found'));await shot(p,'33-limit')
+ for(let i=0;i<4&&await p.locator('.sheet').count();i++){await pause(460);await p.click('[data-a=close]')}
+ /* lista w ustawieniach */
+ const list=async()=>{await pause(460);await p.click('[data-a="sheet:set"]');await p.click('.sheet summary');await tap(p,/^Własne kolory/,'.sheet')};await list();await shot(p,'34-wlasne-kolory');await pause(460);await p.locator('[data-a^="coloropen:"]').first().click();await p.fill('#nm','Oliwka');await pause(460);await tap(p,'Zapisz nazwę');ok((await own())[0].startsWith('Oliwka'),'zmiana nazwy koloru',await own())
+ const before=await of();await pause(460);await p.locator('[data-a^="coloropen:"]').first().click();await shot(p,'35-kolor');await pause(460);await tap(p,'Usuń kolor');const after=await of();ok((await own()).length===7&&after.every(x=>/^[A-ZŻ]/.test(x)&&x.length<13)&&new Set(after).size===after.length,'usunięcie: rzecz dostaje kolor z listy',[before,after])
+ await pause(460);await p.click('[data-a=colorundo]');ok((await own()).length===8&&JSON.stringify(await of())===JSON.stringify(before),'Cofnij przywraca kolor',[await own(),await of()])
+ ok(!p.errors.length,'kolory: brak błędów w konsoli',p.errors)
  }
  await b.close()
 

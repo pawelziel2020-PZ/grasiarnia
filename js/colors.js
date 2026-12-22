@@ -1,4 +1,5 @@
 // Rozpoznawanie kolorów rekwizytu ze zdjęcia. Algorytm z poprzedniej wersji grASIArni (CIEDE2000).
+import {colors as own} from './store.js'
 export const palette=new Map([
  ['Biały','#ffffff'],['Szary','#898c91'],['Czarny','#222326'],['Brązowy','#895637'],
  ['Czerwony','#d83633'],['Pomarańczowy','#f38125'],['Żółty','#f8da39'],['Zielony','#459652'],
@@ -102,13 +103,26 @@ function rankPixels(pixels,matcher){
 }
 
 const matcher=makeMatcher([...palette])
+let mixed=matcher,made=''
+// Lista podstawowa razem z własnymi kolorami użytkowniczki.
+function current(){
+ const list=own().map(c=>[c.id,c.hex]),key=JSON.stringify(list)
+ if(key!==made){made=key;mixed=list.length?makeMatcher([...palette,...list]):matcher}
+ return mixed
+}
+// Najbliższy kolor i różnica widoczna dla oka (do ok. 5 odcienie są prawie takie same).
+export function closest(hex,onlyBase){
+ const lab=hexLab(hex);let id,diff=Infinity
+ for(const [k,h] of [...palette,...(onlyBase?[]:own().map(c=>[c.id,c.hex]))]){const d=deltaE00(lab,hexLab(h));if(d<diff){diff=d;id=k}}
+ return {id,diff}
+}
 
 // Zwraca najwyżej trzy nazwy kolorów, od najważniejszego.
 export function colorsOfCanvas(source){
  const c=document.createElement('canvas');c.width=c.height=64
  const g=c.getContext('2d',{willReadFrequently:true}),side=Math.min(source.width,source.height)
  g.drawImage(source,(source.width-side)/2,(source.height-side)/2,side,side,0,0,64,64)
- return rankPixels(g.getImageData(0,0,64,64).data,matcher)
+ return rankPixels(g.getImageData(0,0,64,64).data,current())
 }
 
 // Własne próbki ze starej aplikacji zamienia na najbliższy kolor z listy.
