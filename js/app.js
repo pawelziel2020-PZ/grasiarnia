@@ -61,12 +61,11 @@ const wide=matchMedia('(min-width:900px) and (min-height:561px)')
 wide.addEventListener('change',()=>{if(signed)draw()})
 const seg=(act,list,on,name)=>`<div class="seg" role="group" aria-label="${name}">${list.map(([k,t,n])=>btn(act+':'+k,t+(n===undefined?'':` <small>${n}</small>`),'',`aria-pressed="${k===on}"`)).join('')}</div>`
 const byBox=a=>group(a).flatMap(g=>g[1])
-// Karton: po wyjętej rzeczy zostaje wyblakłe miejsce ze znaczkiem. Wyjęte zawsze mieszczą się w czterech miniaturkach.
-const boxMosaic=a=>{
+// Karton i sesja: po wyjętej rzeczy zostaje wyblakłe miejsce ze znaczkiem. Wyjęte zawsze mieszczą się w czterech miniaturkach.
+const mosaic=a=>{
  const four=new Set([...a.filter(x=>x.out),...a.filter(x=>!x.out)].slice(0,4))
  return `<span class="mos">${a.filter(x=>four.has(x)).map(x=>x.out?`<span class="away">${pic(x)}<i>${I(P.out,18)}</i></span>`:pic(x)).join('')}</span>`
 }
-const mosaic=a=>`<span class="mos">${a.slice(0,4).map(pic).join('')}</span>`
 function card(x){
  if(ui.sel){const on=ui.sel.includes(x.id);return btn('pick:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>Karton ${x.box}</small></span><span class="tick">${I(P.ok,22)}</span>`,'card '+(on?'sel':''),`aria-pressed="${on}"`)}
  return `<div class="card">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}</div>`
@@ -108,7 +107,7 @@ boxes(){
  // Otwarty karton ma coś wyjętego, kompletny ma wszystkie swoje rzeczy w środku.
  const state=k=>{const a=all.filter(x=>x.box===k.id);return !a.length?'empty':a.some(x=>x.out)?'open':'full'},of=m=>m==='all'?b:b.filter(k=>state(k)===m)
  const modes=[['all','Wszystkie'],['full','Kompletne'],['open','Otwarte'],['empty','Puste']].map(([k,t])=>[k,t,of(k).length]),shown=of(ui.mode)
- return `<h2>Kartony</h2>${b.length?seg('mode',modes,ui.mode,'Filtr kartonów'):''}${b.length&&!shown.length?`<div class="empty"><b>${{full:'Żaden karton nie jest kompletny',open:'Wszystkie rzeczy są w kartonach',empty:'Nie ma pustych kartonów'}[ui.mode]}</b></div>`:b.length?`<div class="grid">${shown.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,boxMosaic(a)+`<span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small${o?' class="hot"':''}>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
+ return `<h2>Kartony</h2>${b.length?seg('mode',modes,ui.mode,'Filtr kartonów'):''}${b.length&&!shown.length?`<div class="empty"><b>${{full:'Żaden karton nie jest kompletny',open:'Wszystkie rzeczy są w kartonach',empty:'Nie ma pustych kartonów'}[ui.mode]}</b></div>`:b.length?`<div class="grid">${shown.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,mosaic(a)+`<span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small${o?' class="hot"':''}>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
 },
 ses(){
  const s=cur()
