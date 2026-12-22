@@ -44,9 +44,7 @@ nav i{position:absolute;top:2px;right:12px;background:var(--dark);color:#fff;fon
 .ic{width:46px;height:46px;border-radius:13px;background:#fff;border:1.5px solid var(--line);display:grid;place-items:center;flex:none}
 .item{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border-radius:16px;padding:8px 12px 8px 8px;text-align:left;margin-bottom:8px;min-height:76px;font-weight:600;position:relative}
 .item .pic{width:62px;flex:none;border-radius:10px;overflow:hidden}.item span.n{flex:1}
-.item .tick{position:static;flex:none}.item.done .n{color:var(--soft);text-decoration:line-through;font-weight:400}
-.ses{width:100%;display:flex;gap:14px;align-items:center;background:#fff;border-radius:18px;padding:10px;text-align:left;margin-bottom:10px;box-shadow:0 1px 3px #0002}
-.ses .pic{width:86px;flex:none;border-radius:12px;overflow:hidden}.ses b{font-size:20px;display:block;line-height:1.2}
+.item .tick{position:static;flex:none}
 .prog{height:12px;border-radius:6px;background:#e2dddb;overflow:hidden;margin:6px 0 4px}.prog i{display:block;height:100%;background:var(--red);transition:width .25s}
 .empty{text-align:center;padding:34px 10px;color:var(--soft)}.empty b{display:block;color:var(--ink);font-size:21px;margin-bottom:4px}
 .foot{padding:10px 14px;background:#fff;border-top:1px solid var(--line);display:flex;gap:8px}.foot .sec{width:auto}.foot .main{flex:1}
@@ -140,7 +138,9 @@ nav{width:100%}nav button{max-width:150px;width:100%;justify-self:center}
  .sheet.fit .side .stack{margin-top:8px;gap:8px}.sheet.fit .main,.sheet.fit .sec{min-height:48px}
 }
 nav strong,nav .desk,.facts{display:none}
-/* wyjęta rzecz na kafelku kartonu */
+.mos:has(>:only-child){grid-template-columns:1fr}.mos:has(>:nth-child(3):last-child)>:first-child{grid-row:1/3}
+main>.main+.grid,main>.prog+.grid{margin-top:14px}
+/* wyjęta rzecz na kafelku kartonu i sesji */
 .away{position:relative;display:grid;background:#e6e1de}.away img{opacity:.28}
 .away i{position:absolute;inset:0;margin:auto;width:34px;height:34px;border-radius:50%;background:var(--dark);color:#fff;display:grid;place-items:center}
 .card small.hot{color:var(--red);font-weight:600}
@@ -194,7 +194,6 @@ nav strong,nav .desk,.facts{display:none}
  .card .act{position:absolute;right:0;bottom:0;margin:0;min-height:28px;padding:0 11px;font-size:14px;border-radius:8px}.card .act:hover{background:var(--red);color:#fff}
  .card:hover:not(.sel){outline:0}.card:hover .open>.pic,.card:hover .open>.mos,.card:hover>.pic,.card:hover>.mos{outline:2px solid var(--red);outline-offset:2px}
  .card.sel{outline:0}.card.sel>.pic{outline:3px solid var(--red);outline-offset:2px}
- .mos:has(>:only-child){grid-template-columns:1fr}.mos:has(>:nth-child(3):last-child)>:first-child{grid-row:1/3}
  .tick{width:28px;height:28px;border-width:1.5px}.tick svg{width:17px;height:17px}
 
  /* przyciski mają szerokość swojego tekstu */
@@ -202,9 +201,7 @@ nav strong,nav .desk,.facts{display:none}
  .main:hover:not(:disabled){background:#6b0303}.sec:hover:not(:disabled){border-color:#8d8683}
  main .main,main .sec{width:auto}main .stack{display:flex;flex-wrap:wrap;margin-top:22px}main .empty .stack{justify-content:center}
  main:has(>.tools){display:flex;flex-direction:column}main:has(>.tools)>*{flex:none}main>.seg{order:1;margin-bottom:22px}main>.grid,main>.empty{order:2}main .tools{margin:0 0 22px!important}main .prog~.tools{margin-top:18px!important}main>.main+.grid{margin-top:22px}
- .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px 14px}
- .item,.ses{background:var(--bg);border-radius:12px;box-shadow:none;margin:0;font-size:16px}main .item{min-height:66px}main .item .pic{width:50px}.ses .pic{width:72px;border-radius:8px}.ses b{font-size:17px}
- button.item:hover,.ses:hover{background:#eeebe9}
+ .item{background:var(--bg);border-radius:12px;font-size:16px}button.item:hover{background:#eeebe9}
  #app .prog{max-width:420px!important;height:8px}.notice{width:auto;min-height:44px;font-size:15px;border-radius:10px;gap:20px}.notice .link{min-height:28px}
  #app:has(#nav button)>.foot{border-left:1px solid var(--line);padding:12px 32px;justify-content:flex-end}.foot .main,.foot .sec{flex:none!important;width:auto}
 

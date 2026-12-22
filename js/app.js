@@ -56,7 +56,7 @@ const withTag=t=>store.items().filter(x=>(x.tags||[]).some(k=>sameTag(k,t)))
 function toggle(a,v,same=Object.is){return a.some(x=>same(x,v))?a.filter(x=>!same(x,v)):[...a,v]}
 
 /* ---------- widoki ---------- */
-// Na komputerze Sesje i Wyjęte mają te same kafelki co Szukaj i Kartony, na telefonie zostają listy.
+// Komputer ma szersze ustawienia i menu z boku.
 const wide=matchMedia('(min-width:900px) and (min-height:561px)')
 wide.addEventListener('change',()=>{if(signed)draw()})
 const seg=(act,list,on,name)=>`<div class="seg" role="group" aria-label="${name}">${list.map(([k,t,n])=>btn(act+':'+k,t+(n===undefined?'':` <small>${n}</small>`),'',`aria-pressed="${k===on}"`)).join('')}</div>`
@@ -113,21 +113,17 @@ ses(){
  const s=cur()
  if(s){
   const a=listItems(s),o=a.filter(x=>x.out).length
-  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${wide.matches?grid(byBox(a)):group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}</h3><div class="list">${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(label(x))}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${!!x.out}"`)).join('')}</div>`).join('')}<div class="stack tools">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
+  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${grid(byBox(a))}<div class="stack tools">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
  }
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
- if(wide.matches){
-  const tile=s=>{const a=listItems(s),h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${!a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
-   return s.done?`<div class="card">${btn('ses:'+s.id,h,'open')}${btn('repeat:'+s.id,'Powtórz','act')}</div>`:btn('ses:'+s.id,h,'card')}
-  const tiles=(t,l)=>l.length?`<h3>${t}</h3><div class="grid">${l.map(tile).join('')}</div>`:''
-  return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('Teraz',now)}${tiles('Poprzednie',old)}`
- }
- const line=(s,note)=>{const a=listItems(s);return btn('ses:'+s.id,(a[0]?pic(a[0]):'<span class="pic"></span>')+`<span><b>${esc(s.name)}</b>${note(a)}</span>`,'ses')}
- return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${now.length?'<h3>Teraz</h3><div class="list">'+now.map(s=>line(s,a=>a.length?'Zabrane '+a.filter(x=>x.out).length+' z '+a.length:'Lista jest pusta')).join('')+'</div>':''}${old.length?'<h3>Poprzednie</h3><div class="list">'+old.map(s=>'<div>'+line(s,a=>things(a.length))+btn('repeat:'+s.id,'Powtórz: '+esc(s.name),'link" style="margin:-4px 0 14px 8px')+'</div>').join('')+'</div>':''}`
+ const tile=s=>{const a=listItems(s),h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${!a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
+  return s.done?`<div class="card">${btn('ses:'+s.id,h,'open')}${btn('repeat:'+s.id,'Powtórz','act',`aria-label="Powtórz: ${esc(s.name)}"`)}</div>`:btn('ses:'+s.id,h,'card')}
+ const tiles=(t,l)=>l.length?`<h3>${t}</h3><div class="grid">${l.map(tile).join('')}</div>`:''
+ return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${tiles('Teraz',now)}${tiles('Poprzednie',old)}`
 },
 out(){
  const a=outItems()
- return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${wide.matches?grid(byBox(a)):group(a).map(([b,l])=>`<h3>Wraca do: ${esc(boxFull(b))}</h3><div class="list">${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}</div>`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
+ return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${grid(byBox(a))}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
 }}
 
 /* ---------- okna ---------- */
