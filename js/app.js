@@ -113,7 +113,7 @@ ses(){
  const s=cur()
  if(s){
   const a=listItems(s),o=a.filter(x=>x.out).length
-  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${grid(byBox(a))}<div class="stack tools">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
+  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${grid(byBox(a))}<div class="stack tools">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}${btn('sespdf','Drukuj listę (PDF)','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
  }
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
  const tile=s=>{const a=listItems(s),h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${!a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
@@ -412,6 +412,13 @@ async pdf(kind){
   if(kind==='labels')return {blob:await m.labels(boxes),name:'etykiety'+one+'.pdf',note:'Etykiety: '+boxes.length+'. Wydrukuj w skali 100% i wytnij po kreskach.'}
   const ids=new Set(boxes.map(b=>b.id)),r=await m.contents(boxes,store.items().filter(x=>ids.has(x.box)),step)
   return {blob:r.blob,name:'zawartosc'+one+'.pdf',note:'Lista zawartości, kartony: '+boxes.length+'.'+(r.missing?' Bez internetu zabrakło zdjęć: '+r.missing+'.':'')}
+ },'Nie udało się przygotować pliku. Spróbuj jeszcze raz.')
+},
+async sespdf(){
+ const s=cur(),a=byBox(listItems(s)),file=s.name.replace(/ł/g,'l').replace(/Ł/g,'L').normalize('NFD').replace(/[^\w -]/g,'').trim().replace(/\s+/g,'-').toLowerCase()
+ await job('Przygotowuję PDF',async step=>{
+  const r=await (await import('./pdf.js')).session(s,a,step)
+  return {blob:r.blob,name:'sesja-'+(file||'lista')+'.pdf',note:s.name+': '+things(a.length)+'.'+(r.missing?' Bez internetu zabrakło zdjęć: '+r.missing+'.':'')}
  },'Nie udało się przygotować pliku. Spróbuj jeszcze raz.')
 },
 async share(){try{await navigator.share({files:[ui.file.file],title:'grASIArnia'})}catch{}},

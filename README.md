@@ -3,7 +3,7 @@
 Prosty katalog rekwizytów fotograficznych przechowywanych w kartonach. Działa w przeglądarce telefonu i komputera, także bez internetu.
 
 - **Szukaj** po nazwie, kolorze i okazji (bez polskich liter i z literówkami też)
-- **Kartony** z kodami QR, etykiety i listy zawartości w PDF
+- **Kartony** z kodami QR, etykiety i listy zawartości w PDF, lista rzeczy na sesję w PDF
 - **Skanuj** kod kartonu albo sam rekwizyt
 - **Sesje**: lista rzeczy do zabrania, odhaczanie, powtórzenie za rok, odłożenie wszystkiego naraz
 - Dodawanie zdjęć z aparatu i z galerii z podpowiedzią nazwy
