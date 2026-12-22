@@ -58,7 +58,7 @@ label.f{display:block;font-weight:600;margin:14px 0 0}label.f input{display:bloc
 .shots{display:flex;gap:8px;min-height:62px;overflow-x:auto;margin:12px 0}.shots .pic{width:60px;flex:none;border-radius:10px;overflow:hidden}
 .boxes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .bx{min-height:76px;border-radius:16px;background:#fff;border:2px solid var(--line);padding:8px 12px;text-align:left;font-weight:700;font-size:20px;line-height:1.2}.bx small{display:block;font-weight:400;font-size:16px;color:var(--soft)}
-.toast{position:fixed;left:50%;translate:-50% 0;width:min(560px,calc(100% - 24px));bottom:calc(90px + env(safe-area-inset-bottom));z-index:9;background:#262424;color:#fff;border-radius:18px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:10px;min-height:62px}
+.toast{pointer-events:none;position:fixed;left:50%;translate:-50% 0;width:min(560px,calc(100% - 24px));bottom:calc(90px + env(safe-area-inset-bottom));z-index:9;background:#262424;color:#fff;border-radius:18px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:10px;min-height:62px}
 .toast span{flex:1}.toast button{background:#fff;color:var(--red);font-weight:700;min-height:46px;padding:0 18px;border-radius:12px}
 .sw{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:60px;background:#fff;border-radius:16px;padding:0 16px;font-weight:600}
 .sw i{width:54px;height:32px;border-radius:16px;background:#b9b3b1;position:relative}.sw i::after{content:"";position:absolute;width:26px;height:26px;left:3px;top:3px;border-radius:50%;background:#fff;transition:left .15s}

@@ -5,7 +5,7 @@ let db,client,uid,busy=false,again=false,timer,chain=Promise.resolve()
 const base=new Map(),out=new Map(),view=new Map()   // stan z chmury, niewysłane zmiany, wynik dla ekranu
 let uploads=new Set(),removals=new Set(),cursor=[0,'','']
 const listeners=new Set(),tabs='BroadcastChannel' in self?new BroadcastChannel('grasiarnia'):null
-export const status={online:navigator.onLine,state:'idle',pending:0,broken:false,ready:false}
+export const status={online:navigator.onLine,state:'idle',pending:0,broken:false,ready:false,problem:'',stuck:null}
 export const onChange=f=>listeners.add(f)
 const tell=(what='data')=>{status.pending=out.size+uploads.size;for(const f of listeners)f(what)}
 
@@ -89,7 +89,11 @@ export async function addPhoto(full,mini,id=crypto.randomUUID()){
 }
 export async function queueUpload(ids){for(const i of ids)uploads.add(i);await kv.set('uploads',[...uploads])}
 export async function dropPhotos(ids){await write(['photos'],s=>{for(const i of ids){s.delete(i+'/full');s.delete(i+'/mini')}})}
+// Pliku nie ma w chmurze. To coś innego niż brak internetu, wtedy zdjęcie jeszcze się znajdzie.
+export const noPhoto=e=>e?.message==='zdjecie'||!/bucket/i.test(e?.message||'')&&(String(e?.statusCode)==='404'||e?.status===404||/not.?found/i.test(e?.message||''))
+export const signedIn=async()=>!!(await client.auth.getSession()).data.session
 export async function photo(id,type='mini'){
+ if(!id)throw Error('zdjecie')
  const here=await read('photos',id+'/'+type);if(here)return here
  const {data,error}=await client.storage.from(BUCKET).download(uid+'/'+id+'/'+type+'.jpg')
  if(error||!data?.size)throw error||Error('zdjecie')
@@ -123,6 +127,17 @@ export const api=()=>({client,uid})
 export async function cloudUsage(){const {data,error}=await client.rpc('grasiarnia_usage');if(error)throw error;return data}
 
 /* ---------- wysyłanie i pobieranie ---------- */
+// Od przyczyny zależy, co można zrobić: poczekać, zalogować się, zwolnić miejsce albo zmienić zdjęcie.
+function reason(e){
+ const code=Number(e?.statusCode||e?.status)||0,text=[e?.name,e?.code,e?.message].join(' ')
+ if(e instanceof DOMException&&e.name!=='AbortError')return 'phone'
+ if(code===402||/quota|read-only transaction|25006|53100/i.test(text))return 'full'
+ if(code===401||code===403||/jwt|42501|unauthorized|row-level/i.test(text))return 'login'
+ if(!code&&/fetch|network|load failed|abort|timeout/i.test(text))return 'net'
+ return 'server'
+}
+// Ile rzeczy czeka na wysłanie. Rzecz i jej zdjęcie liczą się razem.
+export function waiting(){const own=new Set([...out.values()].map(x=>x.photo));return out.size+[...uploads].filter(i=>!own.has(i)).length}
 export function later(ms=0){clearTimeout(timer);timer=setTimeout(sync,ms)}
 export async function sync(){
  if(busy){again=true;return}
@@ -136,26 +151,33 @@ export async function sync(){
    const failed=await push();if(uid!==mine)return
    await pull();if(uid!==mine)return
    await clearFiles()
-   status.state=failed?'error':'idle';if(!status.ready){status.ready=true;tell()}
+   status.state=failed?'error':'idle';status.problem=failed;if(!status.ready){status.ready=true;tell()}
   }
   await (navigator.locks?navigator.locks.request('grasiarnia-sync',work):work())
- }catch(e){status.state=navigator.onLine?'error':'offline';console.warn('sync',e?.message||e)}
+ }catch(e){status.state=navigator.onLine?'error':'offline';status.problem=navigator.onLine?reason(e):'';console.warn('sync',e?.message||e)}
  busy=false;tell('status')
  if(again){again=false;later(50)}
  else if(status.state==='error')later(20000)
 }
 async function push(){
- let failed=false
+ let failed='';status.stuck=null
  for(const id of [...uploads]){
   try{await upload(id);uploads.delete(id);await kv.set('uploads',[...uploads]);tell('status')}
-  catch(e){failed=true;console.warn('zdjęcie',e?.message||e);if(!navigator.onLine)break}
+  catch(e){
+   console.warn('zdjęcie',e?.message||e)
+   if(e?.message==='brak pliku'){
+    const x=[...view.values()].find(x=>x.kind==='item'&&!x.gone&&x.photo===id)
+    if(x){status.stuck=x.id;failed||='file'}else{uploads.delete(id);await kv.set('uploads',[...uploads])}   // nikt już go nie potrzebuje
+   }else failed=reason(e)
+   if(!navigator.onLine)break
+  }
  }
  // Wpis czeka na swoje zdjęcie, reszta idzie dalej.
  const ready=[...out].filter(([k])=>!(k.startsWith('item/')&&uploads.has(view.get(k)?.photo)))
  for(let i=0;i<ready.length;i+=200){
   const part=ready.slice(i,i+200).map(([k,set])=>[k,structuredClone(set)])
-  const {error}=await client.rpc('grasiarnia_push',{changes:part.map(([k,set])=>{const [kind,...id]=k.split('/');return {kind,id:id.join('/'),set}})})
-  if(error)throw error
+  const {error,status:code}=await client.rpc('grasiarnia_push',{changes:part.map(([k,set])=>{const [kind,...id]=k.split('/');return {kind,id:id.join('/'),set}})})
+  if(error)throw Object.assign(error,{status:code})
   const baseRows=[],outRows=[]
   for(const [k,sent] of part){
    base.set(k,{...base.get(k),...sent})
@@ -169,8 +191,8 @@ async function push(){
 }
 async function pull(){
  for(;;){
-  const {data,error}=await client.rpc('grasiarnia_pull',{after_rev:cursor[0],after_kind:cursor[1],after_id:cursor[2],lim:500})
-  if(error)throw error
+  const {data,error,status:code}=await client.rpc('grasiarnia_pull',{after_rev:cursor[0],after_kind:cursor[1],after_id:cursor[2],lim:500})
+  if(error)throw Object.assign(error,{status:code})
   let changed=false
   for(const r of data){const k=r.kind+'/'+r.id;if(!same(base.get(k),r.data)){base.set(k,r.data);changed=true}merge(k)}
   if(data.length){const l=data.at(-1);cursor=[l.rev,l.kind,l.id]}

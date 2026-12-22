@@ -1,4 +1,4 @@
-// Uruchomienie: node tests/run.cjs [glowne|komputer|kolory|qr|rzecz|offline|wersja]  (bez nazwy: wszystkie po kolei)
+// Uruchomienie: node tests/run.cjs [glowne|komputer|kolory|qr|rzecz|bledy|offline|wersja]  (bez nazwy: wszystkie po kolei)
 const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID,next}=require('./fake.cjs')
 const out=process.env.OUT||path.join(require('os').tmpdir(),'grasiarnia-test');fs.mkdirSync(out,{recursive:true})
 let bad=0;const ok=(v,t,x='')=>{console.log((v?'ok   ':'BŁĄD ')+t+(v?'':'  '+JSON.stringify(x)));if(!v)bad++}
@@ -49,7 +49,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await pause(500);const cards=p.locator('#res .act');await cards.nth(1).click();await cards.nth(2).click();ok(await outs()===o0+3,'szybkie stuknięcia w różne rzeczy',await outs())
  for(let i=0;i<3;i++){await pause(500);await p.click('#top [data-a=undo]')}ok(await outs()===o0,'trzy razy Cofnij',await outs())
 
- ok(!await p.locator('.toast').count()&&!await p.locator('#say button').count(),'bez paska i Cofnij na dole')
+ ok(/^Cofnięto wyjęcie: ./.test(await text(p,'.toast'))&&!await p.locator('#say button').count(),'napis mówi, co cofnięto, bez przycisku na dole',await text(p,'#say'))
  /* ---- logo w nagłówku i kropki kolorów ---- */
  const names=new Set();for(const [w,big] of [[430],[412],[390],[360],[320],[412,1],[390,1],[360,1],[320,1]]){await p.setViewportSize({width:w,height:800});await p.evaluate(b=>localStorage.setItem('grasiarnia-big',b?'1':'0'),big);await pause(460);await p.click('[data-a="tab:boxes"]');await p.click('[data-a="tab:find"]')
   // Arial jest szerszy od pisma w telefonach, więc daje zapas.
@@ -94,7 +94,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await p.waitForFunction(()=>[...document.querySelectorAll('.rev input')].every(i=>i.value));ok(await p.locator('.rev input').first().inputValue()==='Króliczek pluszowy','AI podpowiada nazwę')
  ok((await p.locator('.rev').first().locator('.chip').allInnerTexts()).some(t=>t.startsWith('Wielkanoc')),'tag dopasowany do istniejącego „Wielkanoc”');await p.locator('.rev input').first().fill('Mój królik');await shot(p,'12-nazwy')
  await tap(p,/Gotowe, dodaj \(3\)/);await p.waitForSelector('.sheet',{state:'detached'});ok(/Karton 05/.test(await text(p,'#view h2'))&&await p.locator('text=Mój królik').count()>0,'dodane do kartonu 05')
- ok(await settle(p),'nowe zdjęcia wysłane');const n1=c.files.size;await p.click('#top [data-a=undo]');await settle(p);await pause(1500);ok(c.files.size===n1-6,'cofnięcie usuwa też pliki',[n1,c.files.size])
+ ok(await settle(p),'nowe zdjęcia wysłane');const n1=c.files.size;await p.click('#top [data-a=undo]');await settle(p);await pause(1500);{const k=await p.evaluate(async()=>(await import('./js/store.js')).trash().map(x=>x.name));ok(c.files.size===n1&&k.includes('Mój królik'),'cofnięte dodanie idzie do kosza, zdjęcia zostają',[n1,c.files.size,k])}
 
  /* ---- słaby internet ---- */
  c.down=true;await pause(300);await tap(p,'Szukaj','#nav');const t0=Date.now();await p.locator('#res .act').first().click();await p.waitForFunction(()=>/Wyjęte|Odłożone/.test(document.querySelector('#say').textContent));ok(Date.now()-t0<700,'stuknięcie bez sieci natychmiast',Date.now()-t0)
@@ -137,7 +137,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  for(let i=0;i<3;i++){await pause(500);await p.click('#top [data-a=undo]')}ok(JSON.stringify(await tagi())===JSON.stringify(tg0),'górne Cofnij po kolei',await tagi())
 
  /* ---- kosz ---- */
- await pause(500);await p.locator('#res .open').first().click();await tap(p,'Edytuj','.sheet');await pause(400);await shot(p,'15-edycja');await tap(p,'Usuń','.sheet');const f0=c.files.size;await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');await tap(p,'Opróżnij kosz','.sheet');await pause(500);await tap(p,/Tak, usuń/);await pause(2500);ok(c.files.size===f0-2,'opróżniony kosz usuwa pliki',[f0,c.files.size])
+ await pause(500);await p.locator('#res .open').first().click();await tap(p,'Edytuj','.sheet');await pause(400);await shot(p,'15-edycja');await tap(p,'Usuń','.sheet');const f0=c.files.size,k0=await p.evaluate(async()=>(await import('./js/store.js')).trash().length);await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');await tap(p,'Opróżnij kosz','.sheet');await pause(500);await tap(p,/Tak, usuń/);await pause(2500);ok(k0===4&&c.files.size===f0-2*k0,'opróżniony kosz usuwa pliki',[k0,f0,c.files.size])
  await p.click('[data-a="sheet:set"]');await pause(500);await p.click('.sw');await p.click('[data-a=close]');await pause(300);await shot(p,'16-duze-litery')
  ok(!p.errors.length,'brak błędów w konsoli',p.errors)
  }
@@ -273,6 +273,52 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
   ok(!w.errors.length,'skaner bez błędów ('+kind+')',w.errors);await cam.close()
  }}
 
+ /* ---- cofanie, zmiana zdjęcia, brakujące pliki, przyczyny błędów ---- */
+ if(run('bledy')){
+  b=await chromium.launch(chrome);const e=cloud();e.old=c.old;for(const [k,v] of c.files)if(k.startsWith('asiarnia/'))e.files.set(k,v)
+  const gone=`asiarnia/${UID}/p2/full.jpg`;e.files.delete(gone)
+  const p=await newPage(e),st=(f,a)=>p.evaluate(new Function('a','return import("./js/store.js").then(s=>('+f+')(s,a))'),a),say=()=>text(p,'.toast'),bar=()=>text(p,'#net')
+  const again=()=>st('s=>s.sync()'),pick=async f=>{await p.setInputFiles('#one',{name:'n.jpg',mimeType:'image/jpeg',buffer:f});}
+  await login(p);await tap(p,'Przenieś ze starej aplikacji');await p.waitForSelector('#res .card',{timeout:30000})
+  ok(/21 rzeczy/.test(await text(p,'#res .bar'))&&(await say()).includes('Bez zdjęcia: '+sample[2].name),'stara aplikacja: brak zdjęcia nie blokuje',await say());await shot(p,'50-bez-zdjecia');await settle(p)
+
+  /* cofnięte dodanie i przywrócenie z kosza */
+  const n0=e.files.size;await pause(460);await tap(p,'Dodaj','#top');await p.setInputFiles('#files',sample.slice(0,2).map((x,i)=>({name:i+'.jpg',mimeType:'image/jpeg',buffer:x.jpg})));await p.waitForFunction(()=>document.querySelectorAll('#strip button').length===2)
+  await tap(p,/wybierz karton/);await p.locator('.sheet .bx').last().click();await p.waitForFunction(()=>[...document.querySelectorAll('.rev input')].every(i=>i.value));await tap(p,/Gotowe, dodaj/);await p.waitForSelector('.sheet',{state:'detached'});await settle(p);const n1=e.files.size
+  await pause(460);await p.click('#top [data-a=undo]');ok(/^Cofnięto dodanie: 2 rzeczy\. Zdjęcia są w koszu/.test(await say()),'napis po cofnięciu dodania',await say());await shot(p,'51-cofniete');await settle(p);await pause(900)
+  ok(n1===n0+4&&e.files.size===n1&&await st('s=>s.trash().length')===2,'cofnięte zdjęcia są w koszu i w chmurze',[n0,n1,e.files.size]);ok(!await st('s=>!!s.get("box","06")'),'nowy karton znika')
+  await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');await tap(p,'Przywróć','.sheet');ok(await st('s=>s.trash().length===1&&!!s.get("box","06")'),'przywrócenie z kosza razem z kartonem');await settle(p)
+  await pause(460);await p.click('#top [data-a=undo]');ok(/przywrócenie z kosza/.test(await say()),'cofnięte przywrócenie',await say())
+
+  /* zmiana zdjęcia nie gubi wpisanego tekstu */
+  const w=await st('s=>{const x=s.items().find(x=>x.photo);return [x.id,x.photo,x.name,x.colors]}');await pause(460);await p.click('[data-a="tab:find"]');await p.fill('#q',w[2]);await p.click('[data-a="item:'+w[0]+'"]');await tap(p,'Edytuj','.sheet')
+  await p.fill('#nm','Nowa nazwa');await p.fill('#tg','Komunia');await pick(sample[9].jpg);await p.waitForFunction(async a=>(await import('./js/store.js')).get('item',a[0]).photo!==a[1],w);await p.waitForFunction(()=>document.querySelector('.sheet .pic img')?.src);await pause(200)
+  ok(await p.inputValue('#nm')==='Nowa nazwa'&&await p.inputValue('#tg')==='Komunia','zmiana zdjęcia: tekst zostaje w otwartym oknie');await shot(p,'52-zmiana-zdjecia')
+  await tap(p,'Zapisz','.sheet');const z=await st('(s,i)=>s.get("item",i)',w[0]);ok(z.name==='Nowa nazwa'&&z.tags.includes('Komunia')&&z.photo!==w[1],'zapisane zdjęcie i tekst',z)
+  await pause(460);await p.click('#top [data-a=undo]');await pause(460);await p.click('#top [data-a=undo]');ok((await st('(s,i)=>s.get("item",i)',w[0])).photo===w[1]&&/zmianę zdjęcia/.test(await say()),'Cofnij przywraca zdjęcie',await say());await settle(p)
+  await p.fill('#q',w[2]);await p.click('[data-a="item:'+w[0]+'"]');await tap(p,'Edytuj','.sheet');const col=p.locator('[data-a^="ecolor:"][aria-pressed=false]').first(),ck=(await col.getAttribute('data-a')).slice(7);await col.click();await pick(sample[4].jpg);await p.waitForFunction(async a=>(await import('./js/store.js')).get('item',a[0]).photo!==a[1],w);await pause(300)
+  ok(await p.locator('[data-a="ecolor:'+ck+'"][aria-pressed=true]').count()===1,'zmiana zdjęcia: ręcznie wybrany kolor zostaje');await p.click('[data-a=close]');await pause(460);await p.click('[data-a=close]');await p.fill('#q','');await settle(p)
+
+  /* kopia bez jednego zdjęcia */
+  const copy=async()=>{await pause(460);await p.click('[data-a="sheet:set"]');await tap(p,'Zapisz kopię zapasową','.sheet')}
+  await copy();await p.waitForSelector('.sheet a.main',{timeout:30000});const note=await text(p,'.sheet .where');ok(note.includes('brakuje zdjęć: 1 ('+sample[2].name+')'),'kopia mówi, czego brakuje',note);await shot(p,'53-kopia')
+  const [d]=await Promise.all([p.waitForEvent('download'),p.click('.sheet a.main')]),zip=path.join(out,'kopia-brak.zip');await d.saveAs(zip);await p.click('[data-a=close]')
+  const q=await newPage(cloud());await login(q);await q.waitForSelector('text=Tu będą');await q.setInputFiles('#zips',zip);await q.waitForSelector('#res .card',{timeout:30000})
+  ok(/21 rzeczy/.test(await text(q,'#res .bar'))&&(await text(q,'.toast')).includes('Bez zdjęcia: '+sample[2].name),'kopia bez zdjęcia wczytuje się cała',await text(q,'.toast'));ok(await settle(q),'rzecz bez zdjęcia też się wysyła');ok(!q.errors.length,'wczytanie bez błędów',q.errors);await q.context().close()
+  const wipe=()=>p.evaluate(async()=>{const id=JSON.parse(atob(JSON.parse(localStorage['grasiarnia-auth']).access_token.split('.')[1])).sub,db=await new Promise(k=>{const r=indexedDB.open('grasiarnia-'+id);r.onsuccess=()=>k(r.result)});await new Promise(k=>{const t=db.transaction('photos','readwrite');t.objectStore('photos').clear();t.oncomplete=k});db.close()})
+  await wipe();e.fail.download=[500,{statusCode:'500',error:'Internal',message:'Internal Server Error'}];await copy();await p.waitForSelector('.toast');ok(/Nie udało się zapisać kopii/.test(await say()),'awaria chmury: brak niepełnej kopii',await say());e.fail={}
+
+  /* przyczyna błędu wysyłania */
+  const flip=async()=>{await pause(460);await p.click('[data-a="tab:find"]');await p.locator('#res .act').first().click();await again()}
+  for(const [n,f,want] of [['server',{push:[500,{message:'boom'}]},/Chmura chwilowo nie działa/],['logowanie',{push:[401,{code:'PGRST301',message:'JWT expired'}]},/zaloguj się jeszcze raz/],['pelna',{push:[402,{message:'exceed_storage_size_quota'}]},/brakuje miejsca/]]){e.fail=f;await flip();const t=await bar();ok(want.test(t)&&/Czeka na wysłanie: \d+\./.test(t)&&!/Słaby/.test(t),'przyczyna: '+n,t);await shot(p,'54-'+n)}
+  await p.click('[data-a="sheet:set"]');e.fail={push:[401,{message:'JWT expired'}]};await tap(p,'Wyloguj','.sheet');await p.waitForSelector('text=Nie wszystko jest wysłane');ok(/gdy zalogujesz się ponownie/.test(await text(p,'.sheet')),'wylogowanie z czekającymi zmianami');const wait=await st('s=>s.status.pending');await tap(p,'Wyloguj mimo to','.sheet');e.fail={};await login(p);await p.waitForSelector('#res .card');ok(wait>0&&await settle(p),'po zalogowaniu zmiany się wysyłają',wait);await again();ok(await bar()==='','po wysłaniu komunikat znika',await bar())
+  e.down=true;await flip();ok(/Słaby internet/.test(await bar()),'przyczyna: internet',await bar());e.down=false;await again()
+
+  /* zdjęcie zginęło z telefonu przed wysłaniem */
+  e.fail={upload:[500,{message:'x'}]};const lost=await st('s=>s.items().find(x=>x.name).id');await st('async(s,i)=>{const f=new Blob(["x"]),id=await s.addPhoto(f,f);await s.queueUpload([id]);s.change([{kind:"item",id:i,set:{photo:id}}])}',lost);await wipe();e.fail={};await again();const nm=await st('(s,i)=>s.get("item",i).name',lost);ok((await bar()).includes('Brakuje zdjęcia: '+nm),'przyczyna: brak zdjęcia z nazwą rzeczy',await bar());await shot(p,'55-brak-pliku')
+  await pause(460);await p.click('[data-a="tab:find"]');await p.fill('#q',nm);await p.click('[data-a="item:'+lost+'"]');await tap(p,'Edytuj','.sheet');await pick(sample[3].jpg);await pause(1500);await tap(p,'Zapisz','.sheet');ok(await settle(p),'nowe zdjęcie odblokowuje wysyłanie',await bar());await again();ok(await bar()==='','komunikat o braku zdjęcia znika',await bar())
+  ok(!p.errors.length,'bez błędów w konsoli',p.errors);await b.close()
+ }
  /* ---- start zupełnie bez internetu ---- */
  if(run('offline')){b=await chromium.launch(chrome);const w=await newPage(c,{sw:true});await bring(w);await w.evaluate(()=>navigator.serviceWorker.ready);await pause(1500);await w.reload();await w.waitForSelector('#res .card');await pause(800)
  await w.context().setOffline(true);c.down=true;const t1=Date.now();await w.reload();await w.waitForSelector('#res .card img[src]',{timeout:8000}).then(()=>ok(true,'start bez internetu w '+(Date.now()-t1)+' ms'),()=>ok(false,'start bez internetu'));ok(/Bez internetu/.test(await text(w,'#net')),'informacja o braku internetu');await shot(w,'20-offline');await b.close()}

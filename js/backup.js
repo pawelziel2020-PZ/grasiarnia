@@ -9,14 +9,17 @@ const boxOk=b=>/^(0[1-9]|[1-9]\d)$/.test(b)
 const texts=(a,max)=>Array.isArray(a)?a.filter(t=>typeof t==='string'&&t.trim()).map(t=>t.trim().slice(0,60)).slice(0,max):[]
 
 export async function save(progress){
- const w=zip.writer(),items=[...store.items(),...store.trash()]
+ const w=zip.writer(),items=[...store.items(),...store.trash()],missing=[]
  for(const [i,x] of items.entries()){
   progress(i+1,items.length)
-  await w.add('zdjecia/'+x.id+'.jpg',await store.photo(x.photo,'full'))
+  const jpg=x.photo?await store.photo(x.photo,'full').catch(e=>{if(store.noPhoto(e))return null;throw e}):null
+  if(jpg)await w.add('zdjecia/'+x.id+'.jpg',jpg);else missing.push(x)
  }
+ // Bez logowania chmura też odpowiada „nie ma takiego pliku”. Taka kopia byłaby pusta.
+ if(missing.length&&!await store.signedIn())throw Error('logowanie')
  const strip=({kind,photo,...x})=>x
  await w.add('katalog.json',new Blob([JSON.stringify({app:'grasiarnia',version:6,items:items.map(strip),boxes:store.boxes().map(strip),sessions:store.sessions().map(strip),ownColors:store.colors().map(strip)})]))
- return w.close()
+ return {blob:w.close(),missing}
 }
 
 // Stare sesje były zapisane jako nazwy przy rekwizytach. Zamieniamy je na listy.
@@ -33,13 +36,14 @@ function oldShape(items,boxes,names){
 
 // Tylko dokłada brakujące rzeczy. Tego, co już jest w katalogu, nie nadpisuje.
 async function put(data,photoOf,progress){
- const fresh=data.items.filter(x=>!store.get('item',x.id)),changes=[],photos=[]
+ const fresh=data.items.filter(x=>!store.get('item',x.id)),changes=[],photos=[],missing=[]
  try{
   for(const [i,x] of fresh.entries()){
    progress(i+1,fresh.length)
-   const im=await decode(await photoOf(x)),p=await prepare(im);im.close?.()
-   const photo=await store.addPhoto(p.full,p.mini);photos.push(photo)
-   changes.push({kind:'item',id:x.id,set:{name:x.name,box:x.box,tags:x.tags,colors:x.colors?.length?x.colors:p.colors,out:!!x.out,deleted:!!x.deleted,at:x.at||Date.now(),photo}})
+   // Rzecz bez zdjęcia albo z uszkodzonym też wraca do katalogu. Zdjęcie można potem zrobić od nowa.
+   const jpg=await photoOf(x),p=jpg?await decode(jpg).then(async im=>{const p=await prepare(im);im.close?.();return p}).catch(()=>null):null
+   let photo=null;if(p){photo=await store.addPhoto(p.full,p.mini);photos.push(photo)}else missing.push(x)
+   changes.push({kind:'item',id:x.id,set:{name:x.name,box:x.box,tags:x.tags,colors:x.colors?.length?x.colors:p?.colors||[],out:!!x.out,deleted:!!x.deleted,at:x.at||Date.now(),photo}})
   }
  }catch(e){await store.dropPhotos(photos).catch(()=>{});throw e}
  const need=new Set(data.items.map(x=>x.box))
@@ -47,7 +51,7 @@ async function put(data,photoOf,progress){
  for(const s of data.sessions)if(!store.get('session',s.id))changes.push({kind:'session',id:s.id,set:{name:s.name,items:s.items,done:!!s.done,at:s.at||Date.now()}})
  for(const c of data.ownColors||[])if(!store.get('color',c.id))changes.push({kind:'color',id:c.id,set:{name:c.name,hex:c.hex,at:c.at||Date.now()}})
  await store.queueUpload(photos)
- return {changes,added:fresh.length,skipped:data.items.length-fresh.length}
+ return {changes,added:fresh.length,skipped:data.items.length-fresh.length,missing}
 }
 
 export async function load(files,progress){
@@ -75,7 +79,7 @@ export async function fromOldApp(progress){
  }
  const {data:rev,error}=await client.from('asiarnia_revision').select('*').limit(1);if(error)throw error
  return put(oldShape(items,rev[0]?.boxes,rev[0]?.box_names),async x=>{
-  const r=await client.storage.from('asiarnia').download(uid+'/'+x.old.photo+'/full.jpg');if(r.error)throw r.error
-  return r.data
+  const r=await client.storage.from('asiarnia').download(uid+'/'+x.old.photo+'/full.jpg');if(r.error&&!store.noPhoto(r.error))throw r.error
+  return r.error?null:r.data
  },progress)
 }

@@ -15,6 +15,7 @@ const P={find:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21',bo
 const client=self.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'grasiarnia-auth'}})
 const things=n=>n+' '+(n===1?'rzecz':'rzeczy')
 const label=x=>x.name||'Bez nazwy'
+const some=a=>a.slice(0,3).map(label).join(', ')+(a.length>3?' i jeszcze '+(a.length-3):'')
 const boxName=b=>store.get('box',b)?.name||''
 const boxFull=b=>'Karton '+b+(boxName(b)?' · '+boxName(b):'')
 const uid=()=>crypto.randomUUID()
@@ -186,7 +187,7 @@ tagedit(){const n=withTag(ui.tagOld).length;return pop('Tag „'+ui.tagOld+'”'
 trash(){const a=store.trash();return pop('Kosz',a.length?a.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('restore:'+x.id,'Przywróć','link')}</div>`).join('')+`<div class="stack">${btn('sheet:purge','Opróżnij kosz','link')}</div>`:'<div class="empty"><b>Kosz jest pusty</b></div>')},
 purge:()=>pop('Usunąć na zawsze?',`<p class="where">Tych zdjęć nie da się potem odzyskać: ${store.trash().length}.</p><div class="stack">${btn('sheet:trash','Nie, zostaw','main')}${btn('purgeok','Tak, usuń na zawsze','sec')}</div>`),
 pass:()=>pop('Nowe hasło',`<form id="passform"><label class="f">Wpisz nowe hasło<input id="pw" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="err"></p><div class="stack"><button class="main">Zapisz hasło</button></div></form>`),
-bye:()=>pop('Nie wszystko jest wysłane',`<p class="where">Część zmian jest tylko w tym telefonie. Połącz się z internetem i poczekaj chwilę.</p><div class="stack">${btn('close','Zostań','main')}${btn('logoutok','Wyloguj mimo to','sec')}</div>`)
+bye:()=>pop('Nie wszystko jest wysłane',`<p class="where">${store.status.problem==='login'?'Część zmian jest tylko w tym telefonie. Zostaną tu i wyślą się, gdy zalogujesz się ponownie.':'Część zmian jest tylko w tym telefonie. Połącz się z internetem i poczekaj chwilę.'}</p><div class="stack">${btn('close','Zostań','main')}${btn('logoutok','Wyloguj mimo to','sec')}</div>`)
 }
 const rev=(d,i)=>`<div class="rev" data-i="${i}">${pic(d)}<div><input data-rev="${i}" aria-label="Nazwa" maxlength="90" autocomplete="off" placeholder="Nazwa" value="${esc(d.name)}"><small>${d.wait?'Rozpoznaję…':d.name?'':'Wpisz nazwę albo zostaw na później.'}</small></div>${d.tags.length?`<div class="chips">${d.tags.map(t=>btn('dtag:'+i+':'+t,esc(t)+' ×','chip',`aria-label="Usuń słowo ${esc(t)}"`)).join('')}</div>`:''}</div>`
 const backList=()=>ui.tab==='ses'&&ui.ses?listItems(cur()).filter(x=>x.out):outItems()
@@ -242,14 +243,24 @@ function hush(){clearTimeout(timer);$('say').innerHTML=''}
 function say(t,quiet){
  // Zwykłe działania widać na ekranie, a cofa je przycisk u góry. Na dole pokazują się tylko ważne informacje.
  hush();$('say').innerHTML=quiet?`<span class="sr">${esc(t)}</span>`:`<div class="toast"><span>${esc(t)}</span></div>`
- timer=setTimeout(hush,4000)
+ timer=setTimeout(hush,Math.max(4000,t.length*70))
 }
 let slow
 function net(){
  const s=store.status,n=$('net');let t='',c='net'
  if(s.broken){t='Telefon nie zapisuje zmian. Zwolnij miejsce w pamięci telefonu.';c='net bad'}
  else if(!s.online)t='Bez internetu. Możesz normalnie pracować, wyślę później.'
- else if(s.state==='error'&&s.pending)t='Słaby internet. Zmiany są zapisane w telefonie, wyślę je później.'
+ else if(s.problem&&s.pending){
+  const x=store.get('item',s.stuck),safe=' Zmiany są zapisane w telefonie'
+  t={net:'Słaby internet.'+safe+', wyślę je później.',
+   server:'Chmura chwilowo nie działa.'+safe+', wyślę je później.',
+   login:'Chmura nie przyjmuje zmian. Otwórz Ustawienia, stuknij Wyloguj i zaloguj się jeszcze raz.'+safe+'.',
+   full:'W chmurze brakuje miejsca. Opróżnij kosz w Ustawieniach.'+safe+'.',
+   phone:'Telefon nie zapisuje zmian. Zwolnij miejsce w pamięci telefonu.',
+   file:x?.deleted?'Brakuje zdjęcia rzeczy z kosza: '+label(x)+'. Opróżnij kosz w Ustawieniach.':'Brakuje zdjęcia: '+(x?label(x):'')+'. Otwórz tę rzecz, stuknij Edytuj i zmień zdjęcie.'}[s.problem]
+  if(s.problem==='phone')c='net bad'
+ }
+ if(t&&s.pending)t+=' Czeka na wysłanie: '+store.waiting()+'.'
  n.className=t?c:'';if(n.textContent!==t)n.textContent=t
 }
 let down=false,late=false
@@ -282,9 +293,10 @@ addEventListener('popstate',()=>{
 })
 
 /* ---------- działania ---------- */
-function act(changes,msg){
- const r=store.change(changes)
- if(r){H.push(r.back);if(H.length>40)H.shift()}
+// what: co powie „Cofnij”, np. „wyjęcie: Królik”. trash: cofnięte dodanie ma trafić do kosza.
+function remember(r,what,trash){if(r){H.push({back:r.back,what,trash});if(H.length>40)H.shift()}}
+function act(changes,msg,what,trash){
+ const r=store.change(changes);remember(r,what,trash)
  ui.sheet=null;draw();if(msg)say(msg,!!r)
  return r
 }
@@ -317,19 +329,19 @@ pickuse(){useColor(closest(ui.pick).id)},
 picknew(){open('newcolor');$('nm').focus()},
 makecolor(){
  const name=colorTitle();if(!name)return
- const id=uid();act([{kind:'color',id,set:{name,hex:ui.pick,at:Date.now()}}],'Dodano kolor '+name);useColor(id)
+ const id=uid();act([{kind:'color',id,set:{name,hex:ui.pick,at:Date.now()}}],'Dodano kolor '+name,'dodanie koloru „'+name+'”');useColor(id)
 },
 owncolors(){ui.colorNote='';open('owncolors')},
 coloropen(c){ui.color=c;open('owncolor')},
 colorsave(){
  const c=store.get('color',ui.color),name=colorTitle(c.id);if(!name)return
- if(name!==c.name){act([{kind:'color',id:c.id,set:{name}}],'');ui.colorNote='Zmieniono na „'+name+'”.'}
+ if(name!==c.name){act([{kind:'color',id:c.id,set:{name}}],'','zmianę nazwy koloru „'+c.name+'”');ui.colorNote='Zmieniono na „'+name+'”.'}
  open('owncolors')
 },
 colordel(){
  const c=store.get('color',ui.color),to=closest(c.hex,true).id
  ui.colors=ui.colors.filter(k=>k!==c.id)
- act([...[...store.items(),...store.trash()].filter(x=>x.colors?.includes(c.id)).map(x=>({kind:'item',id:x.id,set:{colors:[...new Set(x.colors.map(k=>k===c.id?to:k))]}})),{kind:'color',id:c.id,set:{gone:true}}],'')
+ act([...[...store.items(),...store.trash()].filter(x=>x.colors?.includes(c.id)).map(x=>({kind:'item',id:x.id,set:{colors:[...new Set(x.colors.map(k=>k===c.id?to:k))]}})),{kind:'color',id:c.id,set:{gone:true}}],'','usunięcie koloru „'+c.name+'”')
  ui.colorNote='Usunięto kolor „'+c.name+'”.';open('owncolors')
 },
 colorundo(){A.undo();ui.colorNote='';open('owncolors')},
@@ -342,20 +354,20 @@ async hint(){
  if(!r){b.disabled=false;b.textContent='Podpowiedz nazwę';return say('Teraz nie mogę podpowiedzieć. Wpisz nazwę ręcznie.')}
  A.keepName();const own=$('tg').value;ui.edit.name=r.name;for(const t of r.tags.map(tidyTag))if(!ui.edit.tags.some(k=>sameTag(k,t)))ui.edit.tags.push(t);sheet();$('tg').value=own
 },
-save(){A.keepName();const own=tidyTag($('tg').value),e=ui.edit;if(own&&!e.tags.some(t=>sameTag(t,own)))e.tags.push(own);act([{kind:'item',id:ui.id,set:{name:e.name.trim(),tags:e.tags,colors:e.colors}}],'Zapisane')},
+save(){A.keepName();const own=tidyTag($('tg').value),e=ui.edit;if(own&&!e.tags.some(t=>sameTag(t,own)))e.tags.push(own);act([{kind:'item',id:ui.id,set:{name:e.name.trim(),tags:e.tags,colors:e.colors}}],'Zapisane','zmianę: '+label(store.get('item',ui.id)))},
 onephoto(){$('one').value='';$('one').click()},
-del(){act([{kind:'item',id:ui.id,set:{deleted:true,out:false}}],'Przeniesione do kosza')},
-restore(i){const x=store.get('item',i);act([{kind:'item',id:i,set:{deleted:false}},...newBoxChange(x.box)],'Przywrócone do kartonu '+x.box)},
+del(){act([{kind:'item',id:ui.id,set:{deleted:true,out:false}}],'Przeniesione do kosza','usunięcie: '+label(store.get('item',ui.id)))},
+restore(i){const x=store.get('item',i);act([{kind:'item',id:i,set:{deleted:false}},...newBoxChange(x.box)],'Przywrócone do kartonu '+x.box,'przywrócenie z kosza: '+label(x))},
 async purgeok(){const a=store.trash();ui.sheet=null;await store.purge(a);H=[];draw();say('Kosz opróżniony')},
-moveto(b){if(b==='new')b=freeBox();const x=store.get('item',ui.id),go=()=>act([...newBoxChange(b),{kind:'item',id:x.id,set:{box:b,out:false}}],(x.out?'Odłożone do kartonu ':'Przeniesione do kartonu ')+b);ui.scanned&&x.out?packed(b,go):go()},
-flip(i){const x=store.get('item',i);if(x)act([{kind:'item',id:i,set:{out:!x.out}}],x.out?'Odłożone do kartonu '+x.box:'Wyjęte z kartonu '+x.box)},
+moveto(b){if(b==='new')b=freeBox();const x=store.get('item',ui.id),go=()=>act([...newBoxChange(b),{kind:'item',id:x.id,set:{box:b,out:false}}],(x.out?'Odłożone do kartonu ':'Przeniesione do kartonu ')+b,(x.out?'odłożenie: ':'przeniesienie: ')+label(x));ui.scanned&&x.out?packed(b,go):go()},
+flip(i){const x=store.get('item',i);if(x)act([{kind:'item',id:i,set:{out:!x.out}}],x.out?'Odłożone do kartonu '+x.box:'Wyjęte z kartonu '+x.box,(x.out?'odłożenie: ':'wyjęcie: ')+label(x))},
 box(b){ui.tab='boxes';ui.box=b||null;ui.sheet=null;ui.sel=null;ui.shown=60;draw(true)},
 menu(){open('menu')},
-savebox(){act([{kind:'box',id:ui.box,set:{name:$('nm').value.trim()}}],'Zapisane')},
+savebox(){act([{kind:'box',id:ui.box,set:{name:$('nm').value.trim()}}],'Zapisane','zmianę opisu kartonu '+ui.box)},
 newbox(){A.makebox(freeBox())},
-makebox(b){if(!b)return say('Są już wszystkie kartony od 01 do 99.');showBox(b);act(newBoxChange(b),'Dodano karton '+b);open('boxname');$('nm').focus()},
-delbox(){const b=ui.box;ui.box=null;act([{kind:'box',id:b,set:{gone:true}}],'Usunięto karton '+b)},
-boxall(){const a=store.items().filter(x=>x.box===ui.box),o=a.some(x=>!x.out);act(setItems(a.filter(x=>!!x.out!==o),{out:o}),(o?'Wyjęte: ':'Odłożone: ')+things(a.filter(x=>!!x.out!==o).length))},
+makebox(b){if(!b)return say('Są już wszystkie kartony od 01 do 99.');showBox(b);act(newBoxChange(b),'Dodano karton '+b,'dodanie kartonu '+b);open('boxname');$('nm').focus()},
+delbox(){const b=ui.box;ui.box=null;act([{kind:'box',id:b,set:{gone:true}}],'Usunięto karton '+b,'usunięcie kartonu '+b)},
+boxall(){const a=store.items().filter(x=>x.box===ui.box),o=a.some(x=>!x.out),list=a.filter(x=>!!x.out!==o),n=things(list.length);act(setItems(list,{out:o}),(o?'Wyjęte: ':'Odłożone: ')+n,(o?'wyjęcie: ':'odłożenie: ')+n)},
 ses(i){ui.tab='ses';ui.ses=i||null;ui.sheet=null;ui.sel=null;draw(true)},
 newses(){ui.sel=null;open('newses')},
 sesmenu(){open('sesmenu')},
@@ -364,22 +376,27 @@ makeses(){
  const v=$('nm').value.trim();if(!v){$('nm').focus();return say('Wpisz nazwę albo wybierz jedną z podpowiedzi.')}
  let s=store.sessions().find(z=>!z.done&&fold(z.name)===fold(v)),id=s?.id||uid()
  const sel=ui.sel||[],items=[...sel,...(s?.items||[]).filter(i=>!sel.includes(i))];ui.single=false;ui.sel=null
- if(!s||sel.length)act([{kind:'session',id,set:{name:s?.name||v,items,done:false,at:s?.at||Date.now()}}],sel.length?'Dodano do sesji: '+things(sel.length):'')
+ if(!s||sel.length)act([{kind:'session',id,set:{name:s?.name||v,items,done:false,at:s?.at||Date.now()}}],sel.length?'Dodano do sesji: '+things(sel.length):'',s?'dodanie do sesji „'+s.name+'”':'nową sesję „'+v+'”')
  ui.sheet=null;ui.ses=id;ui.tab='ses';if(sel.length)draw(true);else A.change()
 },
 change(){ui.only=false;const s=cur();ui.target=s.id;ui.sel=listItems(s).map(x=>x.id);ui.tab='find';ui.sheet=null;ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
-saveses(){const v=$('nm').value.trim();if(v)act([{kind:'session',id:ui.ses,set:{name:v}}],'Zapisane')},
-sesdone(v){act([{kind:'session',id:ui.ses,set:{done:!!v}}],v?'Sesja zakończona':'Sesja jest znów na liście')},
-delses(){const id=ui.ses;ui.ses=null;act([{kind:'session',id,set:{gone:true}}],'Usunięto sesję. Rzeczy zostały.')},
-repeat(i){const o=store.get('session',i),id=uid(),name=/\d{4}/.test(o.name)?o.name.replace(/\d{4}/,y=>+y+1):o.name;ui.tab='ses';act([{kind:'session',id,set:{name,items:listItems(o).map(x=>x.id),done:false,at:Date.now()}}],'');ui.ses=id;draw(true);say('Gotowa lista: '+name,true)},
-sesout(){const a=listItems(cur()).filter(x=>!x.out);act(setItems(a,{out:true}),'Zabrane: '+things(a.length))},
+saveses(){const v=$('nm').value.trim();if(v)act([{kind:'session',id:ui.ses,set:{name:v}}],'Zapisane','zmianę nazwy sesji „'+cur().name+'”')},
+sesdone(v){act([{kind:'session',id:ui.ses,set:{done:!!v}}],v?'Sesja zakończona':'Sesja jest znów na liście',(v?'zakończenie sesji „':'przywrócenie sesji „')+cur().name+'”')},
+delses(){const id=ui.ses,name=cur().name;ui.ses=null;act([{kind:'session',id,set:{gone:true}}],'Usunięto sesję. Rzeczy zostały.','usunięcie sesji „'+name+'”')},
+repeat(i){const o=store.get('session',i),id=uid(),name=/\d{4}/.test(o.name)?o.name.replace(/\d{4}/,y=>+y+1):o.name;ui.tab='ses';act([{kind:'session',id,set:{name,items:listItems(o).map(x=>x.id),done:false,at:Date.now()}}],'','nową sesję „'+name+'”');ui.ses=id;draw(true);say('Gotowa lista: '+name,true)},
+sesout(){const a=listItems(cur()).filter(x=>!x.out);act(setItems(a,{out:true}),'Zabrane: '+things(a.length),'zabranie: '+things(a.length))},
 back(){open('back')},
-backok(){const a=backList(),s=ui.tab==='ses'&&ui.ses;act([...putBack(a),...(s?[{kind:'session',id:s,set:{done:true}}]:[])],'Odłożone: '+things(a.length))},
+backok(){const a=backList(),s=ui.tab==='ses'&&ui.ses;act([...putBack(a),...(s?[{kind:'session',id:s,set:{done:true}}]:[])],'Odłożone: '+things(a.length),'odłożenie: '+things(a.length))},
 undo(){
- const b=H.pop();if(!b)return
- const lost=b.filter(c=>c.kind==='item'&&c.set.gone).map(c=>store.get('item',c.id)?.photo).filter(Boolean)
- store.change(b);if(lost.length)store.discard(lost).catch(()=>{})
- ui.sheet=null;draw();say('Cofnięte',true)
+ const h=H.pop();if(!h)return
+ const added=c=>c.kind==='item'&&c.set.gone,here=c=>store.get('item',c.id)
+ // Nowe zdjęcia istnieją tylko tutaj, więc idą do kosza. Rzeczy wczytane z kopii znikają, bo można je wczytać jeszcze raz.
+ if(h.trash)store.change(h.back.filter(c=>!added(c)||here(c)).map(c=>added(c)?{...c,set:{deleted:true,out:false}}:c))
+ else{
+  const lost=h.back.filter(added).map(c=>here(c)?.photo).filter(Boolean)
+  store.change(h.back);if(lost.length)store.discard(lost).catch(()=>{})
+ }
+ ui.sheet=null;draw();say('Cofnięto '+h.what+(h.trash?'. Zdjęcia są w koszu, w Ustawieniach.':'.'))
 },
 add(){ui.addBox=ui.tab==='boxes'?ui.box:null;ui.naming=false;open('add')},
 shoot(){open('shoot')},gallery(){$('files').value='';$('files').click()},
@@ -397,14 +414,14 @@ dtag(v){const k=v.indexOf(':'),d=draft[+v.slice(0,k)];d.tags=d.tags.filter(t=>t!
 nameless(){const a=store.items().filter(x=>!x.name).slice(0,20);draft=a.map(x=>({id:x.id,photo:x.photo,name:'',tags:[...(x.tags||[])],colors:x.colors||[]}));ui.naming=true;for(const d of draft)suggest(d);open('review')},
 async finish(){
  const list=draft,b=ui.packBox,naming=ui.naming
- if(naming){draft=[];ui.naming=false;const c=list.filter(d=>d.name.trim()).map(d=>({kind:'item',id:d.id,set:{name:d.name.trim(),tags:d.tags}}));act(c,c.length?'Zapisane: '+things(c.length):'');loadDraft();return}
+ if(naming){draft=[];ui.naming=false;const c=list.filter(d=>d.name.trim()).map(d=>({kind:'item',id:d.id,set:{name:d.name.trim(),tags:d.tags}}));act(c,c.length?'Zapisane: '+things(c.length):'','nazwanie: '+things(c.length));loadDraft();return}
  const now=Date.now(),changes=[...newBoxChange(b),...list.map((d,i)=>({kind:'item',id:d.id??=uid(),set:{name:d.name.trim(),tags:d.tags,colors:d.colors,box:b,out:false,photo:d.photo,at:now+list.length-i}}))]
  try{await store.queueUpload(list.map(d=>d.photo))}catch{return say('Telefon nie ma miejsca na zdjęcia. Zwolnij pamięć i spróbuj jeszcze raz.')}
  draft=[];keepDraft();for(const d of list)d.saved=true
- showBox(b);act(changes,'Dodane do kartonu '+b+': '+things(list.length));$('view').scrollTop=0
+ showBox(b);act(changes,'Dodane do kartonu '+b+': '+things(list.length),'dodanie: '+things(list.length),true);$('view').scrollTop=0
 },
 scan(){ui.packed='';open('scan')},
-packup(){const x=store.get('item',ui.id);packed(x.box,()=>act(putBack([x]),'Zapakowane do kartonu '+x.box))},
+packup(){const x=store.get('item',ui.id);packed(x.box,()=>act(putBack([x]),'Zapakowane do kartonu '+x.box,'odłożenie: '+label(x)))},
 async guess(){const c=camera.frame();if(!c)return say('Aparat jeszcze się włącza.');ui.shot=c;ui.pool=outItems().length?'out':'all';guess()},
 guessall(){ui.pool='all';guess()},
 print(b){ui.print=b?[b]:store.boxes().map(x=>x.id);open('print')},
@@ -427,7 +444,10 @@ async sespdf(){
  },'Nie udało się przygotować pliku. Spróbuj jeszcze raz.')
 },
 async share(){try{await navigator.share({files:[ui.file.file],title:'grASIArnia'})}catch{}},
-backup:()=>job('Zapisuję kopię',async step=>({blob:await (await import('./backup.js')).save(step),name:'grasiarnia-kopia-'+new Date().toLocaleDateString('sv')+'.zip',note:'Kopia zawiera wszystkie rzeczy i zdjęcia. Zachowaj ją w bezpiecznym miejscu.'}),'Nie udało się zapisać kopii. Do zdjęć potrzebny jest internet.'),
+backup:()=>job('Zapisuję kopię',async step=>{
+ const {blob,missing}=await (await import('./backup.js')).save(step)
+ return {blob,name:'grasiarnia-kopia-'+new Date().toLocaleDateString('sv')+'.zip',note:(missing.length?'Kopia zawiera wszystkie rzeczy, ale brakuje zdjęć: '+missing.length+' ('+some(missing)+').':'Kopia zawiera wszystkie rzeczy i zdjęcia.')+' Zachowaj ją w bezpiecznym miejscu.'}
+},'Nie udało się zapisać kopii. Sprawdź internet i spróbuj jeszcze raz.'),
 zips(){$('zips').value='';$('zips').click()},
 oldapp:()=>bring(async step=>(await import('./backup.js')).fromOldApp(step)),
 async install(){
@@ -464,7 +484,7 @@ close(){
  ui.sheet=back&&(back!=='item'||store.get('item',ui.id))?back:null
  ui.sheet?sheet():draw();if(late&&!ui.sheet)remote();route()
 }}
-function into(id,items,msg){const was=ui.target||ui.sel;ui.sel=null;ui.single=false;ui.target=null;ui.q='';ui.tag='';ui.colors=[];ui.tab='ses';ui.ses=id;act([{kind:'session',id,set:{items}}],msg);$('view').scrollTop=0;return was}
+function into(id,items,msg){const was=ui.target||ui.sel,name=store.get('session',id)?.name;ui.sel=null;ui.single=false;ui.target=null;ui.q='';ui.tag='';ui.colors=[];ui.tab='ses';ui.ses=id;act([{kind:'session',id,set:{items}}],msg,'zmianę listy sesji „'+name+'”');$('view').scrollTop=0;return was}
 function bars(){
  // Filtr zmienia tylko wyniki i zaznaczenia, więc pasek kolorów nie przeskakuje.
  for(const b of document.querySelectorAll('#view .dot'))b.setAttribute('aria-pressed',ui.colors.includes(b.dataset.a.slice(6)))
@@ -610,7 +630,7 @@ function retag(old,now,note){
  act(list.map(x=>{
   const tags=[];for(const t of x.tags){const v=sameTag(t,old)?now:t;if(v&&!tags.some(k=>sameTag(k,v)))tags.push(v)}
   return {kind:'item',id:x.id,set:{tags}}
- }),note)
+ }),note,(now?'zmianę tagu „':'usunięcie tagu „')+old+'”')
  ui.tagNote=note;open('tags')
 }
 let guessing=0
@@ -641,7 +661,7 @@ async function bring(work){
  try{
   const r=await work((i,n)=>{if($('bar')){$('bar').style.width=Math.round(100*i/n)+'%';$('busy').textContent=i+' z '+n}})
   if(!r.changes.length){ui.sheet=null;draw();return say('Wszystko już tu jest. Nic nie dodano.')}
-  ui.tab='find';act(r.changes,'');say('Dodane: '+things(r.added)+(r.skipped?'. Były już wcześniej: '+r.skipped:''))
+  ui.tab='find';act(r.changes,'','wczytanie: '+things(r.added));say('Dodane: '+things(r.added)+(r.skipped?'. Były już wcześniej: '+r.skipped:'')+(r.missing.length?'. Bez zdjęcia: '+some(r.missing):''))
  }catch(e){console.warn(e);ui.sheet=null;draw();say(!navigator.onLine?'Do tego potrzebny jest internet.':/kopi|częś/i.test(e.message||'')?e.message:'Nie udało się wczytać. Nic nie zostało zmienione.')}
 }
 $('files').onchange=async e=>{
@@ -654,7 +674,14 @@ $('files').onchange=async e=>{
 }
 $('one').onchange=async e=>{
  const f=e.target.files[0],id=ui.id;if(!f)return
- try{const im=await decode(f),p=await prepare(im);im.close?.();const photo=await store.addPhoto(p.full,p.mini);await store.queueUpload([photo]);await store.photoUrl(photo);act([{kind:'item',id,set:{photo,colors:p.colors}}],'Zmieniono zdjęcie')}
+ try{const im=await decode(f),p=await prepare(im);im.close?.();const photo=await store.addPhoto(p.full,p.mini);await store.queueUpload([photo]);await store.photoUrl(photo)
+  const x=store.get('item',id);if(!x)return
+  const set=[{kind:'item',id,set:{photo,colors:p.colors}}],what='zmianę zdjęcia: '+label(x)
+  if(ui.sheet!=='edit'||ui.id!==id){remember(store.change(set),what);return remote()}
+  // Okno zostaje otwarte razem z tym, co jest już wpisane. Kolory wybrane ręcznie też.
+  A.keepName();const mine=JSON.stringify(ui.edit.colors)!==JSON.stringify(x.colors||[])
+  act(set,'',what);if(!mine)ui.edit.colors=[...p.colors];open('edit')
+ }
  catch{say('Nie udało się odczytać tego zdjęcia.')}
 }
 $('zips').onchange=e=>{const f=[...e.target.files];if(f.length)bring(async step=>(await import('./backup.js')).load(f,step))}

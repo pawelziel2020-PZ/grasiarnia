@@ -10,7 +10,7 @@ exports.site=()=>new Promise(ok=>{const s=http.createServer((q,r)=>{
  r.writeHead(200,{'Content-Type':mime[f.split('.').pop()]||'application/octet-stream'});next.v&&/(sw|config)\.js$/.test(p)?r.end(fs.readFileSync(f,'utf8').replace(/VERSION='[^']+'/,`VERSION='${next.v}'`)):fs.createReadStream(f).pipe(r)
 }).listen(0,'127.0.0.1',()=>ok({url:`http://127.0.0.1:${s.address().port}/grasiarnia/`,close:()=>s.close()}))})
 exports.cloud=()=>{
- const c={rows:new Map(),files:new Map(),old:{items:[],rev:{}},rev:0,log:[],down:false,ai:{name:'Króliczek pluszowy',tags:['wielkanoc','pluszak']},aiDelay:50,match:1,pushes:0}
+ const c={rows:new Map(),files:new Map(),old:{items:[],rev:{}},rev:0,log:[],down:false,ai:{name:'Króliczek pluszowy',tags:['wielkanoc','pluszak']},aiDelay:50,match:1,pushes:0,fail:{}}   // fail: {push|upload|download: [kod, odpowiedź]}
  const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url')
  const session=()=>{const exp=Math.floor(Date.now()/1000)+3600;return {access_token:b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:UID,exp,role:'authenticated'})+'.x',token_type:'bearer',expires_in:3600,expires_at:exp,refresh_token:'r',user:{id:UID,aud:'authenticated',email:'test@example.com'}}}
  c.handle=async route=>{
@@ -18,6 +18,7 @@ exports.cloud=()=>{
   const json=(o,status=200)=>route.fulfill({status,headers:cors,contentType:'application/json',body:JSON.stringify(o)})
   if(r.method()==='OPTIONS')return route.fulfill({status:200,headers:cors})
   c.log.push(r.method()+' '+p);if(c.down)return route.abort('internetdisconnected')
+  const f=c.fail[p.endsWith('/grasiarnia_push')?'push':p.startsWith('/storage/')?{POST:'upload',GET:'download'}[r.method()]:''];if(f)return json(f[1],f[0])
   if(p.startsWith('/auth/v1/token')){const b=r.postDataJSON();return b.password&&b.password!=='dobre-haslo'?json({code:'invalid_credentials',message:'Invalid login credentials'},400):json(session())}
   if(p.startsWith('/auth/v1/user'))return json(session().user)
   if(p.startsWith('/auth/'))return json({})
@@ -30,7 +31,7 @@ exports.cloud=()=>{
    const k=p.replace('/storage/v1/object/','').replace(/^authenticated\//,'')
    if(r.method()==='POST'){if(c.files.has(k))return json({statusCode:'409',error:'Duplicate',message:'The resource already exists'},400);const raw=r.postDataBuffer(),a=raw.indexOf(Buffer.from([255,216])),z=raw.lastIndexOf(Buffer.from([255,217]));c.files.set(k,raw.subarray(a,z+2));return json({Key:k})}
    if(r.method()==='DELETE'){for(const f of r.postDataJSON().prefixes)c.files.delete(k+'/'+f);return json([])}
-   const f=c.files.get(k);return f?route.fulfill({status:200,headers:cors,contentType:'image/jpeg',body:f}):json({message:'not found'},404)
+   const f=c.files.get(k);return f?route.fulfill({status:200,headers:cors,contentType:'image/jpeg',body:f}):json({statusCode:'404',error:'not_found',message:'Object not found'},400)
   }
   if(p.endsWith('/grasiarnia-ai')){const b=r.postDataJSON();c.lastAi=b;await new Promise(z=>setTimeout(z,c.aiDelay));return json(b.references?{match:c.match}:c.ai)}
   c.log.push('NIEZNANE '+p);return json({},404)
