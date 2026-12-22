@@ -5,15 +5,22 @@ import {decode,prepare} from './image.js'
 import {nearestName} from './colors.js'
 import {fold} from './search.js'
 
+const ID=/^[A-Za-z0-9-]{1,40}$/
 const boxOk=b=>/^(0[1-9]|[1-9]\d)$/.test(b)
 const texts=(a,max)=>Array.isArray(a)?a.filter(t=>typeof t==='string'&&t.trim()).map(t=>t.trim().slice(0,60)).slice(0,max):[]
 
 export async function save(progress){
  const w=zip.writer(),items=[...store.items(),...store.trash()],missing=[]
+ const own=store.sessions().flatMap(s=>(s.photos||[]).map(id=>({id,name:'sesja „'+s.name+'”'}))),all=items.length+own.length
+ const file=id=>id?store.photo(id,'full').catch(e=>{if(store.noPhoto(e))return null;throw e}):null
  for(const [i,x] of items.entries()){
-  progress(i+1,items.length)
-  const jpg=x.photo?await store.photo(x.photo,'full').catch(e=>{if(store.noPhoto(e))return null;throw e}):null
+  progress(i+1,all)
+  const jpg=await file(x.photo)
   if(jpg)await w.add('zdjecia/'+x.id+'.jpg',jpg);else missing.push(x)
+ }
+ for(const [i,x] of own.entries()){
+  progress(items.length+i+1,all)
+  const jpg=await file(x.id);if(jpg)await w.add('sesje/'+x.id+'.jpg',jpg);else missing.push(x)
  }
  // Bez logowania chmura też odpowiada „nie ma takiego pliku”. Taka kopia byłaby pusta.
  if(missing.length&&!await store.signedIn())throw Error('logowanie')
@@ -35,37 +42,44 @@ function oldShape(items,boxes,names){
 }
 
 // Tylko dokłada brakujące rzeczy. Tego, co już jest w katalogu, nie nadpisuje.
-async function put(data,photoOf,progress){
+async function put(data,photoOf,progress,sessionPhoto){
  const fresh=data.items.filter(x=>!store.get('item',x.id)),changes=[],photos=[],missing=[]
+ const sessions=data.sessions.filter(s=>!store.get('session',s.id)),shots=new Map(),all=fresh.length+sessions.reduce((n,s)=>n+(s.photos?.length||0),0);let n=0
+ // Rzecz bez zdjęcia albo z uszkodzonym też wraca do katalogu. Zdjęcie można potem zrobić od nowa.
+ const read=jpg=>jpg?decode(jpg).then(async im=>{const p=await prepare(im);im.close?.();return p}).catch(()=>null):null
+ const keep=async(p,x)=>{if(!p){missing.push(x);return null}const id=await store.addPhoto(p.full,p.mini);photos.push(id);return id}
  try{
-  for(const [i,x] of fresh.entries()){
-   progress(i+1,fresh.length)
-   // Rzecz bez zdjęcia albo z uszkodzonym też wraca do katalogu. Zdjęcie można potem zrobić od nowa.
-   const jpg=await photoOf(x),p=jpg?await decode(jpg).then(async im=>{const p=await prepare(im);im.close?.();return p}).catch(()=>null):null
-   let photo=null;if(p){photo=await store.addPhoto(p.full,p.mini);photos.push(photo)}else missing.push(x)
+  for(const x of fresh){
+   progress(++n,all)
+   const p=await read(await photoOf(x)),photo=await keep(p,x)
    changes.push({kind:'item',id:x.id,set:{name:x.name,box:x.box,tags:x.tags,colors:x.colors?.length?x.colors:p?.colors||[],out:!!x.out,deleted:!!x.deleted,at:x.at||Date.now(),photo}})
+  }
+  for(const s of sessions){
+   const ids=[]
+   for(const old of s.photos||[]){progress(++n,all);const id=await keep(await read(await sessionPhoto(old)),{name:'sesja „'+s.name+'”'});if(id)ids.push(id)}
+   shots.set(s.id,ids)
   }
  }catch(e){await store.dropPhotos(photos).catch(()=>{});throw e}
  const need=new Set(data.items.map(x=>x.box))
  for(const b of [...data.boxes,...[...need].map(id=>({id,name:''}))])if(!store.get('box',b.id)&&!changes.some(c=>c.kind==='box'&&c.id===b.id))changes.push({kind:'box',id:b.id,set:{name:b.name||''}})
- for(const s of data.sessions)if(!store.get('session',s.id))changes.push({kind:'session',id:s.id,set:{name:s.name,items:s.items,done:!!s.done,at:s.at||Date.now()}})
+ for(const s of sessions)changes.push({kind:'session',id:s.id,set:{name:s.name,items:s.items,done:!!s.done,at:s.at||Date.now(),...(shots.get(s.id).length&&{photos:shots.get(s.id)}),...(s.prev&&{prev:s.prev})}})
  for(const c of data.ownColors||[])if(!store.get('color',c.id))changes.push({kind:'color',id:c.id,set:{name:c.name,hex:c.hex,at:c.at||Date.now()}})
  await store.queueUpload(photos)
  return {changes,added:fresh.length,skipped:data.items.length-fresh.length,missing}
 }
 
 export async function load(files,progress){
- const zips=[],items=[],where=new Map();let first
+ const zips=[],items=[],where=new Map();let first,main
  for(const f of files){
   const z=await zip.open(f),raw=await z.get('katalog.json');if(!raw)throw Error('To nie jest kopia grASIArni.')
-  const m=JSON.parse(await raw.text());first??=m
+  const m=JSON.parse(await raw.text());first??=m;main??=z
   if(!Array.isArray(m.items)||(m.set||'')!==(first.set||''))throw Error('To pliki z różnych kopii. Wybierz części jednej kopii.')
   zips.push(m.part||1);for(const x of m.items){items.push(x);where.set(x.id,z)}
  }
  if(first.app==='grasiarnia'){
   const ok=items.filter(x=>/^[A-Za-z0-9-]{1,40}$/.test(x.id)&&boxOk(x.box)).map(x=>({...x,name:String(x.name||'').slice(0,90),tags:texts(x.tags,12),colors:texts(x.colors,3)}))
-  return put({items:ok,boxes:(first.boxes||[]).filter(b=>boxOk(b.id)),sessions:(first.sessions||[]).filter(s=>/^[A-Za-z0-9-]{1,40}$/.test(s.id)&&Array.isArray(s.items)),
-   ownColors:(Array.isArray(first.ownColors)?first.ownColors:[]).filter(c=>/^[A-Za-z0-9-]{1,40}$/.test(c?.id)&&/^#[0-9a-f]{6}$/.test(c.hex)&&typeof c.name==='string').map(c=>({...c,name:c.name.slice(0,24)}))},x=>where.get(x.id).get('zdjecia/'+x.id+'.jpg'),progress)
+  return put({items:ok,boxes:(first.boxes||[]).filter(b=>boxOk(b.id)),sessions:(first.sessions||[]).filter(s=>ID.test(s.id)&&Array.isArray(s.items)).map(s=>({...s,photos:Array.isArray(s.photos)?s.photos.filter(i=>ID.test(i)).slice(0,50):[],prev:ID.test(s.prev)?s.prev:null})),
+   ownColors:(Array.isArray(first.ownColors)?first.ownColors:[]).filter(c=>/^[A-Za-z0-9-]{1,40}$/.test(c?.id)&&/^#[0-9a-f]{6}$/.test(c.hex)&&typeof c.name==='string').map(c=>({...c,name:c.name.slice(0,24)}))},x=>where.get(x.id).get('zdjecia/'+x.id+'.jpg'),progress,id=>main.get('sesje/'+id+'.jpg'))
  }
  if((first.parts||1)!==new Set(zips).size)throw Error('Kopia ma '+first.parts+' części. Zaznacz wszystkie naraz.')
  return put(oldShape(items,first.boxes,first.names),x=>where.get(x.old.id).get(x.old.box+'/'+x.old.id+'.jpg'),progress)

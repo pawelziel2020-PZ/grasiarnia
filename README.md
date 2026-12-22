@@ -5,7 +5,7 @@ Prosty katalog rekwizytów fotograficznych przechowywanych w kartonach. Działa 
 - **Szukaj** po nazwie, kolorze i okazji (bez polskich liter i z literówkami też)
 - **Kartony** z kodami QR, etykiety i listy zawartości w PDF, lista rzeczy na sesję w PDF
 - **Skanuj** kod kartonu albo sam rekwizyt
-- **Sesje**: lista rzeczy do zabrania, odhaczanie, powtórzenie za rok, odłożenie wszystkiego naraz
+- **Sesje**: lista rzeczy do zabrania, odhaczanie, powtórzenie za rok, odłożenie wszystkiego naraz, do 12 zdjęć z sesji na pamiątkę (bez wysyłania ich do rozpoznawania)
 - Dodawanie zdjęć z aparatu i z galerii z podpowiedzią nazwy
 
 ## Budowa

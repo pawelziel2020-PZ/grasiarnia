@@ -24,6 +24,9 @@ const things=n=>n+' '+(n===1?'rzecz':'rzeczy')
 const label=x=>x.name||'Bez nazwy'
 const some=a=>a.slice(0,3).map(label).join(', ')+(a.length>3?' i jeszcze '+(a.length-3):'')
 const full=e=>/quota/i.test(e?.name||''),NOROOM='Telefon nie ma miejsca na zdjęcia. Zwolnij pamięć i spróbuj jeszcze raz.'
+// Zdjęcia z sesji: pamiątka aranżacji. Nie idą do Gemini, bo mogą być na nich ludzie.
+const SNAPS=12,snaps=s=>s?.photos||[]
+const earlier=s=>{for(let p=store.get('session',s?.prev),n=0;p&&n<20;p=store.get('session',p.prev),n++)if(snaps(p).length)return p}
 const boxName=b=>store.get('box',b)?.name||''
 const boxFull=b=>'Karton '+b+(boxName(b)?' · '+boxName(b):'')
 const uid=()=>crypto.randomUUID()
@@ -115,6 +118,13 @@ function results(){
    ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Wybierz do sesji','link')}</div>`+grid(a)
  return `<div class="empty"><b>Nic nie pasuje</b>${esc(what)}<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`
 }
+const album=s=>{
+ const a=snaps(s),old=earlier(s)
+ return `<section class="snaps">${a.length?`<h3>Zdjęcia z sesji <small>${a.length} z ${SNAPS}</small></h3><div class="grid">${
+  a.map((photo,i)=>btn('snapsee:'+photo,pic({photo,name:'Zdjęcie '+(i+1)}))).join('')}</div>`:''}<div class="stack">${
+  a.length<SNAPS?btn('sheet:snapadd',a.length?'Dodaj zdjęcia':'Dodaj zdjęcia z sesji','sec'):''}${
+  old?btn('snapold','Zobacz zdjęcia z poprzedniej','sec'):''}</div></section>`
+}
 // Pierwsze wczytanie. Gdy się nie uda, mówi dlaczego i pozwala spróbować jeszcze raz.
 function loading(){
  const s=store.status,why=!s.online?'net':s.problem
@@ -175,11 +185,11 @@ ses(){
     boxName(b)?` <i>${esc(boxName(b))}</i>`:''}</span><small>Zabrane ${l.filter(x=>x.out).length} z ${l.length}</small></h3><div class="grid">${
     l.map(card).join('')}</div></section>`).join('')}</div><div class="stack tools">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${
     btn('change','Dodaj lub usuń rzeczy','sec')}${btn('sespdf','Drukuj listę (PDF)','sec')}</div>`:
-    `<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
+    `<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)+album(s)
  }
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
  const tile=s=>{const a=listItems(s),
-   h=mosaic(a)+`<span class="t">${esc(s.name)}<small>${
+   h=(s.done&&snaps(s).length?pic({photo:snaps(s)[0],name:'Zdjęcie z sesji '+s.name}):mosaic(a))+`<span class="t">${esc(s.name)}<small>${
    !a.length?'Lista jest pusta':s.done?things(a.length):'Zabrane '+a.filter(x=>x.out).length+' z '+a.length}</small></span>`
   return s.done?`<div class="card">${btn('ses:'+s.id,h,'open')}${btn('repeat:'+s.id,'Powtórz','act',`aria-label="Powtórz: ${esc(s.name)}"`)}</div>`:
     btn('ses:'+s.id,h,'card')}
@@ -253,6 +263,16 @@ add:()=>pop(ui.addBox?'Dodaj do kartonu '+ui.addBox:'Dodaj rzeczy',
   btn('gallery',I(P.pics,38)+'Z galerii')}</div><p id="busy" class="sim"></p><div class="shots" id="strip"></div><div class="stack" id="next"></div>`),
 shoot:()=>pop('Zrób zdjęcia',`<div class="cam" id="cam"><video playsinline muted></video><p id="camsay">Włączam aparat…</p></div><div class="shots" id="strip"></div><div class="stack" style="margin:0">${
   btn('snap','Zrób zdjęcie','main')}<div id="next"></div></div>`,'fit'),
+snapadd:()=>pop('Dodaj zdjęcia z sesji',`<div class="two">${btn('sheet:snapcam',I(P.cam,38)+'Aparat')}${
+  btn('snapfiles',I(P.pics,38)+'Z galerii')}</div><p id="busy" class="sim">Możesz dodać jeszcze: ${SNAPS-snaps(cur()).length}. Tych zdjęć nie wysyłamy do rozpoznawania.</p>`),
+snapcam:()=>pop('Zdjęcia z sesji',`<div class="cam" id="cam"><video playsinline muted></video><p id="camsay">Włączam aparat…</p></div><div class="shots" id="snapstrip"></div>
+  <div class="stack" style="margin:0">${btn('snap','Zrób zdjęcie','main','id="snapbtn"')}${btn('close','Gotowe','sec')}</div>`,'fit'),
+snapsee(){const s=store.get('session',ui.snapses),a=snaps(s),i=a.indexOf(ui.snap);
+  return pop(s.name,`<div class="hero"><img alt="Zdjęcie ${i+1} z sesji" data-full="${esc(ui.snap)}"></div><p class="where" role="status">Zdjęcie ${i+1} z ${a.length}</p>${
+  a.length>1?`<div class="two flat">${btn('snapgo:-1','Poprzednie','sec')}${btn('snapgo:1','Następne','sec')}</div>`:''}${
+  ui.snapses===ui.ses?`<div class="stack" style="margin:0">${btn('snapdel','Usuń to zdjęcie','link')}</div>`:''}`,'fit')},
+sesdel:()=>pop('Usunąć sesję?',`<p class="where">Razem z sesją znikną jej zdjęcia: ${snaps(cur()).length}. Rzeczy zostaną w katalogu.</p><div class="stack">${
+  btn('sheet:sesmenu','Nie, zostaw','main')}${btn('delsesok','Tak, usuń sesję','sec')}</div>`),
 pack:()=>pop('Do którego kartonu?',boxTiles('pack')),
 review(){const tags=allTags().slice(0,8);
   return pop(draft.length===1?'Sprawdź nazwę':'Sprawdź nazwy',
@@ -393,7 +413,7 @@ let opener=''
 function sheet(){
  if(ui.sheet&&!shownSheet)opener=document.activeElement?.dataset?.a||''
  const s=ui.sheet,same=s===shownSheet,box=$('over').querySelector('.sheet'),y=same&&box?box.scrollTop:0
- if(!same||!['scan','shoot'].includes(s))camera.stop()
+ if(!same||!['scan','shoot','snapcam'].includes(s))camera.stop()
  $('over').innerHTML=s?W[s]():'';$('app').inert=!!s
  if(s){
   if(!same)hush()
@@ -428,7 +448,7 @@ function net(){
    refused:'Chmura nie przyjęła jednej zmiany: '+(x?{box:'karton '+x.id,session:'sesja „'+x.name+'”',color:'kolor „'+x.name+'”'}[x.kind]||label(x):
      '')+'. Popraw nazwę i zapisz jeszcze raz. Reszta działa normalnie.',
    phone:'Telefon nie zapisuje zmian. Zwolnij miejsce w pamięci telefonu.',
-   file:x?.deleted?'Brakuje zdjęcia rzeczy z kosza: '+label(x)+'. Opróżnij kosz w Ustawieniach.':
+   file:x?.kind==='session'?'Brakuje zdjęcia w sesji „'+x.name+'”. Usuń je i dodaj jeszcze raz.':x?.deleted?'Brakuje zdjęcia rzeczy z kosza: '+label(x)+'. Opróżnij kosz w Ustawieniach.':
      'Brakuje zdjęcia: '+(x?label(x):'')+'. Otwórz tę rzecz, stuknij Edytuj i zmień zdjęcie.'}[s.problem]
   if(s.problem==='phone')c='net bad'
  }
@@ -573,9 +593,18 @@ change(){ui.only=false;const s=cur();ui.target=s.id;ui.sel=listItems(s).map(x=>x
 saveses(){const v=$('nm').value.trim();if(v)act([{kind:'session',id:ui.ses,set:{name:v}}],'Zapisane','zmianę nazwy sesji „'+cur().name+'”')},
 sesdone(v){act([{kind:'session',id:ui.ses,set:{done:!!v}}],v?'Sesja zakończona':'Sesja jest znów na liście',
   (v?'zakończenie sesji „':'przywrócenie sesji „')+cur().name+'”')},
-delses(){const id=ui.ses,name=cur().name;ui.ses=null;act([{kind:'session',id,set:{gone:true}}],'Usunięto sesję. Rzeczy zostały.','usunięcie sesji „'+name+'”')},
+snapfiles(){$('snaps').value='';$('snaps').click()},
+snapsee(i){ui.snap=i;ui.snapses=ui.ses;open('snapsee')},
+snapold(){const s=earlier(cur());ui.snapses=s.id;ui.snap=snaps(s)[0];open('snapsee')},
+snapgo(d){
+ const a=snaps(store.get('session',ui.snapses));ui.snap=a[(a.indexOf(ui.snap)+(+d)+a.length)%a.length];sheet()
+ $('over').querySelector(`[data-a="snapgo:${d}"]`)?.focus({preventScroll:true})
+},
+snapdel(){const s=cur();act([{kind:'session',id:s.id,set:{photos:snaps(s).filter(i=>i!==ui.snap)}}],'Usunięto zdjęcie','usunięcie zdjęcia z sesji „'+s.name+'”')},
+delses(){snaps(cur()).length?open('sesdel'):A.delsesok()},
+delsesok(){const id=ui.ses,name=cur().name;ui.ses=null;act([{kind:'session',id,set:{gone:true}}],'Usunięto sesję. Rzeczy zostały.','usunięcie sesji „'+name+'”')},
 repeat(i){const o=store.get('session',i),id=uid(),name=/\d{4}/.test(o.name)?o.name.replace(/\d{4}/,y=>+y+1):o.name;ui.tab='ses';
-  act([{kind:'session',id,set:{name,items:listItems(o).map(x=>x.id),done:false,at:Date.now()}}],'','nową sesję „'+name+'”');ui.ses=id;draw(true);
+  act([{kind:'session',id,set:{name,items:listItems(o).map(x=>x.id),done:false,at:Date.now(),prev:i}}],'','nową sesję „'+name+'”');ui.ses=id;draw(true);
   say('Gotowa lista: '+name,true)},
 sesout(){const a=listItems(cur()).filter(x=>!x.out);act(setItems(a,{out:true}),'Zabrane: '+things(a.length),'zabranie: '+things(a.length))},
 back(){open('back')},
@@ -597,7 +626,7 @@ shoot(){open('shoot')},gallery(){$('files').value='';$('files').click()},
 async snap(){
  const c=camera.frame();if(!c)return say('Aparat jeszcze się włącza.')
  $('cam').classList.remove('flash');void $('cam').offsetWidth;$('cam').classList.add('flash');navigator.vibrate?.(20)
- camera.relax();await take(c).catch(e=>say(full(e)?NOROOM:'Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.'))
+ camera.relax();await (ui.sheet==='snapcam'?snapTake(c):take(c)).catch(e=>say(full(e)?NOROOM:'Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.'))
 },
 zoom(d){const s=[.5,1,1.5,2,3,4,6,8],n=camera.zoomNow(),v=d==='+'?s.find(k=>k>n+.05):s.findLast(k=>k<n-.05);if(v)setZoom(v)},
 drop(i){const d=draft.splice(+i,1)[0];if(d)store.dropPhotos([d.photo]).catch(()=>{});keepDraft();strip()},
@@ -682,7 +711,7 @@ async logoutok(){pref.set('uid',null);await client.auth.signOut({scope:'local'})
 close(){
  if(ui.sheet==='review'&&ui.naming){draft=[];ui.naming=false;loadDraft()}
  if(ui.single){ui.sel=null;ui.single=false}
- const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set',tags:'set',tagedit:'tags',picker:'edit',
+ const back={sesdel:'sesmenu',edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash',install:'set',tags:'set',tagedit:'tags',picker:'edit',
    newcolor:'picker',owncolors:'set',owncolor:'owncolors'}[ui.sheet]
  ui.sheet=back&&(back!=='item'||store.get('item',ui.id))?back:null
  ui.sheet?sheet():draw();if(late&&!ui.sheet)remote();route()
@@ -703,6 +732,28 @@ async function take(source){
  const p=await prepare(source);if(source.getContext)source.width=1
  const photo=await store.addPhoto(p.full,p.mini);await store.photoUrl(photo)
  const d={photo,name:'',tags:[],colors:p.colors};draft.push(d);await keepDraft();suggest(d);strip()
+}
+/* ---------- zdjęcia z sesji ---------- */
+// Dokłada zdjęcia do sesji, najwyżej do limitu. Zwraca liczbę dodanych.
+async function attach(id,photos,closing){
+ const s=store.get('session',id),ok=s?photos.slice(0,Math.max(0,SNAPS-snaps(s).length)):[],extra=photos.filter(i=>!ok.includes(i))
+ if(extra.length)store.dropPhotos(extra).catch(()=>{})
+ if(!ok.length)return 0
+ await store.queueUpload(ok)
+ const now=store.get('session',id);if(!now)return 0
+ const set=[{kind:'session',id,set:{photos:[...snaps(now),...ok]}}],what='dodanie zdjęć do sesji „'+s.name+'”: '+ok.length
+ if(closing())act(set,'Dodano zdjęcia: '+ok.length,what);else remember(store.change(set),what)
+ return ok.length
+}
+async function snapTake(c){
+ const id=ui.ses,p=await prepare(c);c.width=1
+ const photo=await store.addPhoto(p.full,p.mini);await store.photoUrl(photo)
+ if(!await attach(id,[photo],()=>false))return say('W sesji może być najwyżej '+SNAPS+' zdjęć.')
+ if(ui.sheet==='snapcam')snapStrip();else remote()
+}
+function snapStrip(){
+ const a=snaps(cur()),b=$('snapbtn');$('snapstrip').innerHTML=a.map((photo,i)=>pic({photo,name:'Zdjęcie '+(i+1)})).join('');$('snapstrip').scrollLeft=1e6
+ pictures($('snapstrip'));b.disabled=a.length>=SNAPS;b.textContent=b.disabled?'Jest już '+SNAPS+' zdjęć':'Zrób zdjęcie ('+a.length+' z '+SNAPS+')'
 }
 async function suggest(d){
  if(!ai.aiReady())return
@@ -783,7 +834,7 @@ async function pickColor(){
 }
 const After={
  picker:pickColor,
- add:strip,shoot(){strip();lens()},
+ add:strip,shoot(){strip();lens()},snapcam(){snapStrip();lens()},
  scan(){
   ai.model().catch(()=>{})
   lens(()=>camera.watchQr(text=>{
@@ -893,6 +944,20 @@ $('files').onchange=async e=>{
  }
  if($('busy'))$('busy').textContent=!room?NOROOM:bad?'Nie udało się odczytać zdjęć: '+bad+'.':''
 }
+$('snaps').onchange=async e=>{
+ const id=ui.ses,s=store.get('session',id);if(!s)return
+ const all=[...e.target.files],room=SNAPS-snaps(s).length,list=all.slice(0,room),here=()=>ui.sheet==='snapadd'&&ui.ses===id,ids=[];let bad=0,note=''
+ for(const [i,f] of list.entries()){
+  if(here())$('busy').textContent='Wczytuję zdjęcia: '+(i+1)+' z '+list.length
+  try{const im=await decode(f),p=await prepare(im);im.close?.();ids.push(await store.addPhoto(p.full,p.mini))}
+  catch(err){console.warn('plik',err?.message||err);if(full(err)){note=NOROOM;break}bad++}
+ }
+ const n=await attach(id,ids,here).catch(err=>{note=full(err)?NOROOM:'Nie udało się dodać zdjęć. Spróbuj jeszcze raz.';return 0})
+ here()?sheet():remote()
+ if(bad)note||='Nie udało się odczytać zdjęć: '+bad+'.'
+ if(all.length>n+bad&&!note)note='Dodano zdjęcia: '+n+'. W sesji może być ich najwyżej '+SNAPS+'.'
+ if(note)say(note)
+}
 $('one').onchange=async e=>{
  const f=e.target.files[0],id=ui.id;if(!f)return
  try{const im=await decode(f),p=await prepare(im);im.close?.();const photo=await store.addPhoto(p.full,p.mini);await store.queueUpload([photo]);
@@ -917,7 +982,7 @@ addEventListener('click',e=>{
  // Drugie szybkie stuknięcie w to samo miejsce nie cofa pierwszego ani nie trafia w sąsiednią rzecz.
  if(e.detail){
   const t=performance.now(),near=t-last.t<450&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30
-  if(near&&!['snap','big','zoom'].includes(k))return
+  if(near&&!['snap','big','zoom','snapgo'].includes(k))return
   last={t,x:e.clientX,y:e.clientY}
  }
  i<0?A[s]():A[k](s.slice(i+1))
@@ -929,6 +994,7 @@ addEventListener('input',e=>{
 })
 addEventListener('keydown',e=>{
  if(e.key==='Escape'&&ui.sheet)A.close()
+ if(ui.sheet==='snapsee'&&/^Arrow(Left|Right)$/.test(e.key))A.snapgo(e.key==='ArrowLeft'?-1:1)
  if(e.key==='Enter'&&['nm','tg'].includes(e.target.id)){e.preventDefault();$('over').querySelector('.main').click()}
  if(e.key==='Enter'&&e.target.id==='q')e.target.blur()
 })

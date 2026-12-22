@@ -157,6 +157,9 @@ main>.main+.grid,main>.prog+.grid{margin-top:14px}
 .seg button{min-height:44px;padding:0 6px;border-radius:11px;font-size:16px;color:var(--soft)}.seg small{display:none}
 .bar{flex-wrap:wrap}.bar .seg{flex:1 0 100%;grid-auto-columns:1fr;margin:0}
 main:focus{outline:0}
+.snaps{margin-top:22px;order:3}.snaps h3{margin:0 0 10px}.snaps h3 small{font-weight:400;font-size:16px;color:var(--soft)}
+.snaps .grid{grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin-bottom:12px}.snaps .grid button{padding:0;border-radius:14px;overflow:hidden}
+.two.flat{margin-bottom:8px}.two.flat button{min-height:52px;background:#fff;color:var(--ink);font-size:17px}
 /* Większe litery na wąskim telefonie: cztery filtry w dwóch rzędach. */
 @media(max-width:389px){.big .seg:has(>:nth-child(4)){grid-auto-flow:row;grid-template-columns:1fr 1fr}.big .item:has(>.link){gap:8px}.big .item>.link{padding:0 2px}.big .item:has(>.link) .pic{width:50px}}
 .seg [aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0002}

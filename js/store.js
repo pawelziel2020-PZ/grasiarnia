@@ -71,18 +71,21 @@ export function mergeList(from,mine,theirs){
  const f=new Set(from||[]),m=new Set(mine||[]),t=new Set(theirs||[])
  return [...[...m].filter(i=>t.has(i)||!f.has(i)),...[...t].filter(i=>!f.has(i)&&!m.has(i))]
 }
+const LISTS=['items','photos']   // rzeczy i zdjęcia sesji
 // changes: [{kind,id,set:{pole:wartość}}]. Zwraca zmianę odwrotną, czyli gotowe „Cofnij”.
 export function change(changes){
  const back=[],puts=[];let swapped=false
  for(const {kind,id,set:put,from} of changes){
   const key=kind+'/'+id,now=view.get(key)||{},old={}
-  const set=from&&put.items&&now.items?{...put,items:mergeList(from,put.items,now.items)}:put
+  const set={...put};for(const f of LISTS)if(from?.[f]&&now[f])set[f]=mergeList(from[f],put[f],now[f])
   for(const f in set)if(!same(now[f],set[f]))old[f]=now[f]??null
   if(!Object.keys(old).length&&view.has(key)&&!(now.gone&&!set.gone))continue
   if(!view.has(key)||now.gone)old.gone=true
-  // Cofnięcie listy sesji odwraca tylko tę zmianę, nie rusza dopisanych w międzyczasie rzeczy.
-  back.unshift({kind,id,set:old,...(kind==='session'&&set.items&&{from:set.items})})
+  // Cofnięcie listy albo zdjęć sesji odwraca tylko tę zmianę, nie rusza dopisanych w międzyczasie rzeczy.
+  back.unshift({kind,id,set:old,...(kind==='session'&&{from:{items:set.items,photos:set.photos}})})
   if(kind==='item'&&set.photo&&now.photo&&set.photo!==now.photo){replaced.set(now.photo,Date.now());swapped=true}
+  // Zdjęcie wyjęte z sesji albo usunięte razem z nią.
+  if(kind==='session'&&now.photos&&(set.gone||'photos' in set))for(const i of now.photos)if(set.gone||!set.photos?.includes(i)){replaced.set(i,Date.now());swapped=true}
   const next={...out.get(key),...set}
   if(!('gone' in set)&&now.gone)next.gone=null
   out.set(key,next);merge(key);puts.push([key,next])
@@ -152,7 +155,7 @@ function reason(e){
  return 'server'
 }
 // Ile rzeczy czeka na wysłanie. Rzecz i jej zdjęcie liczą się razem.
-export function waiting(){const own=new Set([...out.values()].map(x=>x.photo));return out.size+[...uploads].filter(i=>!own.has(i)).length}
+export function waiting(){const own=new Set([...out.values()].flatMap(x=>[x.photo,...x.photos||[]]));return out.size+[...uploads].filter(i=>!own.has(i)).length}
 export function later(ms=0){clearTimeout(timer);timer=setTimeout(sync,ms)}
 export async function sync(){
  if(busy){again=true;return}
@@ -166,7 +169,7 @@ export async function sync(){
   const work=async()=>{
    status.state='busy';tell('status')
    // Najpierw poznaj listy sesji z drugiego urządzenia, dopiero potem wyślij swoje.
-   if([...out].some(([k,v])=>k.startsWith('session/')&&v.items&&base.has(k))){await pull();if(uid!==mine)return}
+   if([...out].some(([k,v])=>k.startsWith('session/')&&LISTS.some(f=>f in v)&&base.has(k))){await pull();if(uid!==mine)return}
    const failed=await push();if(uid!==mine)return
    await pull();if(uid!==mine)return
    heal()
@@ -203,7 +206,7 @@ async function push(){
   catch(e){
    console.warn('zdjęcie',e?.message||e)
    if(e?.message==='brak pliku'){
-    const x=[...view.values()].find(x=>x.kind==='item'&&!x.gone&&x.photo===id)
+    const x=[...view.values()].find(x=>!x.gone&&(x.kind==='item'&&x.photo===id||x.kind==='session'&&x.photos?.includes(id)))
     if(x){status.stuck=x;failed||='file'}else{uploads.delete(id);await kv.set('uploads',[...uploads])}   // nikt już go nie potrzebuje
    }else failed=reason(e)
    if(!navigator.onLine)break
@@ -233,7 +236,7 @@ async function pull(){
   let changed=false;const lists=[]
   for(const r of data){
    const k=r.kind+'/'+r.id,mine=out.get(k)
-   if(r.kind==='session'&&mine?.items&&r.data.items){mine.items=mergeList(base.get(k)?.items,mine.items,r.data.items);lists.push([k,mine])}
+   if(r.kind==='session'&&mine)for(const f of LISTS)if(f in mine&&r.data[f]){mine[f]=mergeList(base.get(k)?.[f],mine[f],r.data[f]);lists.push([k,mine])}
    if(!same(base.get(k),r.data)){base.set(k,r.data);changed=true}merge(k)
   }
   if(data.length){const l=data.at(-1);cursor=[l.rev,l.kind,l.id]}
@@ -244,7 +247,7 @@ async function pull(){
 }
 async function clearFiles(){
  if(!removals.size)return
- const used=new Set([...view.values()].filter(x=>x.kind==='item'&&!x.gone).map(x=>x.photo))
+ const used=new Set([...view.values()].filter(x=>!x.gone).flatMap(x=>x.kind==='item'?[x.photo]:x.kind==='session'?x.photos||[]:[]))
  const ids=[...removals].filter(i=>!used.has(i)&&!uploads.has(i))
  for(let i=0;i<ids.length;i+=50){
   const part=ids.slice(i,i+50),{error}=await client.storage.from(BUCKET).remove(part.flatMap(p=>[uid+'/'+p+'/full.jpg',uid+'/'+p+'/mini.jpg']))
