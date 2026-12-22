@@ -68,7 +68,9 @@ const mosaic=a=>{
 }
 function card(x){
  if(ui.sel){const on=ui.sel.includes(x.id);return btn('pick:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>Karton ${x.box}</small></span><span class="tick">${I(P.ok,22)}</span>`,'card '+(on?'sel':''),`aria-pressed="${on}"`)}
- return `<div class="card">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}</div>`
+ // Na komputerze kropki kolorów rzeczy działają tak samo jak duże kropki nad listą.
+ const tones=ui.tab==='find'&&wide.matches?`<div class="tones">${(x.colors||[]).filter(colorHex).map(c=>{const n=esc(colorName(c));return btn('tone:'+c,`<i style="background:${colorHex(c)}"></i>`,'tone',`aria-label="Filtr koloru: ${n}" title="${n}" aria-pressed="${ui.colors.includes(c)}"`)}).join('')}</div>`:''
+ return `<div class="card${tones&&' toned'}">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}${tones}</div>`
 }
 const grid=a=>`<div class="grid">${a.slice(0,ui.shown).map(card).join('')}</div>${a.length>ui.shown?`<div class="stack">${btn('more','Pokaż więcej','sec','id="more"')}</div>`:''}`
 function found(){
@@ -296,6 +298,7 @@ clear(){ui.only=false;ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
 clearq(){ui.q='';ui.shown=60;draw(true);$('q')?.focus()},
 tag(t){ui.tag=sameTag(ui.tag,t)?'':t;ui.shown=60;bars()},
 color(c){ui.colors=toggle(ui.colors,c);ui.shown=60;bars()},
+tone(c){A.color(c);$('view').scrollTop=0},
 more(){ui.shown+=60;draw()},
 select(){ui.sel=[];ui.target=null;draw()},
 cancel(){const t=ui.target;ui.sel=null;ui.target=null;if(t){ui.tab='ses';ui.ses=t}draw(true)},

@@ -192,6 +192,8 @@ main>.main+.grid,main>.prog+.grid{margin-top:14px}
  .card .t{padding:9px 0 0;font-size:16px}.card small{font-size:14px;margin-top:3px;line-height:24px}
  .card .open .t,.card .open small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .open small{padding-right:74px}
  .card .act{position:absolute;right:0;bottom:0;margin:0;min-height:28px;padding:0 11px;font-size:14px;border-radius:8px}.card .act:hover{background:var(--red);color:#fff}
+ .card.toned .t{padding-top:35px}.tones{position:absolute;top:0;left:-5px;padding-top:calc(100% + 11px);display:flex;pointer-events:none}
+ .tone{width:24px;height:24px;padding:0;display:grid;place-items:center;border-radius:50%;pointer-events:auto}.tone i{width:14px;height:14px;border-radius:50%;border:1px solid #0003}.tone:hover i{outline:2px solid #0004;outline-offset:1px}.tone[aria-pressed=true] i{outline:2px solid var(--ink);outline-offset:1px}
  .card:hover:not(.sel){outline:0}.card:hover .open>.pic,.card:hover .open>.mos,.card:hover>.pic,.card:hover>.mos{outline:2px solid var(--red);outline-offset:2px}
  .card.sel{outline:0}.card.sel>.pic{outline:3px solid var(--red);outline-offset:2px}
  .tick{width:28px;height:28px;border-width:1.5px}.tick svg{width:17px;height:17px}
