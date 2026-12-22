@@ -65,6 +65,7 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await p.goBack();await pause(150);ok(await p.locator('.sheet').count()===0&&/Karton 02/.test(await text(p,'#view h2')),'Wstecz zamyka okno')
  await p.goBack();await pause(150);ok((await text(p,'#view h2')).trim()==='Kartony','Wstecz wraca do kartonów');await p.goBack();await pause(150);ok(await p.locator('#q').count()===1,'Wstecz wraca do Szukaj')
 
+ {await pause(460);await tap(p,'Kartony','#nav');const n=await p.locator('#view .card').count();await pause(460);await tap(p,'Puste','.seg');ok(await p.locator('text=Nie ma pustych kartonów').count()===1,'telefon: filtr kartonów');await pause(460);await tap(p,'Wszystkie','.seg');ok(await p.locator('#view .card').count()===n&&await p.evaluate(()=>{const r=document.querySelector('.seg');return r.scrollWidth<=r.clientWidth}),'telefon: filtr mieści się');await shot(p,'37-filtr-kartony')}
  /* ---- sesja ---- */
  await pause(500);await tap(p,'Sesje','#nav');await shot(p,'06-sesje');await p.locator('#view .link',{hasText:'Powtórz'}).click();ok(/Wielkanoc 2027/.test(await text(p,'#view h2')),'powtórzona sesja 2027')
  await p.locator('#view .item').first().click();await pause(500);ok(/1 z 7/.test(await text(p,'#view')),'odhaczenie');await shot(p,'07-sesja')
@@ -146,6 +147,14 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await p.evaluate(()=>{document.querySelector('#view').scrollTop=400});await pause(200);await shot(p,'k-przewiniete')
  await p.evaluate(()=>localStorage.setItem('grasiarnia-big','1'));await tab('find','k-duze');await p.evaluate(()=>localStorage.removeItem('grasiarnia-big'))
  ok(!await p.locator('#nav [data-a=scan]').isVisible()&&await p.locator('#nav [data-a=add]').isVisible(),'komputer: Skanuj ukryty, Dodaj w panelu')
+ /* filtry ze starej aplikacji */
+ {await pause(460);await p.click('#nav [data-a="tab:find"]');const cnt=()=>p.locator('#res .card').count(),n=await cnt(),o=await p.evaluate(async()=>(await import('./js/store.js')).items().filter(x=>x.out).length)
+ await pause(460);await p.click('[data-a="only:1"]');ok(o>0&&await cnt()===n-o,'filtr: W kartonach',[n,o,await cnt()]);await nice('k-w-kartonach');await pause(460);await p.locator('#res .act').first().click();ok(await cnt()===n-o-1,'wyjęta rzecz znika z „W kartonach”');await pause(460);await p.click('#top [data-a=undo]');await pause(460);await p.click('[data-a="only:"]');ok(await cnt()===n,'filtr: Wszystkie')
+ await p.evaluate(async()=>(await import('./js/store.js')).change([{kind:'box',id:'09',set:{name:'Zapas'}}]));await p.click('#nav [data-a="tab:boxes"]')
+ const want=await p.evaluate(async()=>{const s=await import('./js/store.js'),r={all:0,full:0,open:0,empty:0};for(const b of s.boxes()){const a=s.items().filter(x=>x.box===b.id);r.all++;r[!a.length?'empty':a.some(x=>x.out)?'open':'full']++}return r}),got={}
+ for(const m of ['full','open','empty','all']){await pause(460);await p.click(`[data-a="mode:${m}"]`);got[m]=await p.locator('#view .card').count();if(m==='open')await nice('k-otwarte')}
+ ok(JSON.stringify(Object.entries(want).sort())===JSON.stringify(Object.entries(got).sort())&&want.empty===1,'filtr kartonów',[want,got])
+ await pause(460);await p.click('#nav [data-a="sheet:set"]');ok(!await p.locator('.sheet details').count()&&await p.locator('.sheet .sec').count()>=11&&await p.evaluate(()=>{const s=document.querySelector('.sheet');return s.scrollHeight<=s.clientHeight+1}),'ustawienia w całości bez „Więcej”');await p.click('[data-a=close]')}
  /* te same kafelki w czterech zakładkach */
  {const w={};for(const x of ['find','boxes','ses','out']){await pause(460);await p.click(`#nav [data-a="tab:${x}"]`);w[x]=await p.evaluate(()=>{const r=document.querySelector('#view .card .pic, #view .card .mos').closest('.card').getBoundingClientRect();return [Math.round(r.left),Math.round(r.width)].join()})}ok(new Set(Object.values(w)).size===1,'komputer: kafelki jednakowe w zakładkach',w)}
  ok(!p.errors.length,'komputer: brak błędów w konsoli',p.errors)

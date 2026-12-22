@@ -18,7 +18,7 @@ const boxName=b=>store.get('box',b)?.name||''
 const boxFull=b=>'Karton '+b+(boxName(b)?' · '+boxName(b):'')
 const uid=()=>crypto.randomUUID()
 const pref={get:k=>{try{return localStorage.getItem('grasiarnia-'+k)}catch{return null}},set:(k,v)=>{try{v===null?localStorage.removeItem('grasiarnia-'+k):localStorage.setItem('grasiarnia-'+k,v)}catch{}}}
-const fresh=()=>({tab:'find',q:'',tag:'',colors:[],sel:null,target:null,box:null,ses:null,sheet:null,id:null,shown:60})
+const fresh=()=>({tab:'find',q:'',tag:'',colors:[],sel:null,target:null,box:null,ses:null,sheet:null,id:null,shown:60,only:false,mode:'all'})
 let ui=fresh(),H=[],signed=null,draft=[],timer,shownSheet=null
 
 // Przeglądarka sama zgłasza, że można zainstalować aplikację. Zachowujemy to dla przycisku w ustawieniach.
@@ -59,6 +59,7 @@ function toggle(a,v,same=Object.is){return a.some(x=>same(x,v))?a.filter(x=>!sam
 // Na komputerze Sesje i Wyjęte mają te same kafelki co Szukaj i Kartony, na telefonie zostają listy.
 const wide=matchMedia('(min-width:900px) and (min-height:561px)')
 wide.addEventListener('change',()=>{if(signed)draw()})
+const seg=(act,list,on,name)=>`<div class="seg" role="group" aria-label="${name}">${list.map(([k,t,n])=>btn(act+':'+k,t+(n===undefined?'':` <small>${n}</small>`),'',`aria-pressed="${k===on}"`)).join('')}</div>`
 const byBox=a=>group(a).flatMap(g=>g[1])
 const mosaic=a=>`<span class="mos">${a.slice(0,4).map(pic).join('')}</span>`
 function card(x){
@@ -68,6 +69,7 @@ function card(x){
 const grid=a=>`<div class="grid">${a.slice(0,ui.shown).map(card).join('')}</div>${a.length>ui.shown?`<div class="stack">${btn('more','Pokaż więcej','sec','id="more"')}</div>`:''}`
 function found(){
  let a=store.items()
+ if(ui.only&&wide.matches)a=a.filter(x=>!x.out)
  if(ui.tag)a=a.filter(x=>(x.tags||[]).some(t=>sameTag(t,ui.tag)))
  a=find(a,ui.q,boxName,colorName)
  if(ui.colors.length){
@@ -77,8 +79,8 @@ function found(){
  return a
 }
 function results(){
- const a=found(),what=[ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors.map(colorName)].filter(Boolean).join(' + ')
- if(a.length)return `<div class="bar"><span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Wybierz do sesji','link')}</div>`+grid(a)
+ const a=found(),what=[ui.only&&wide.matches&&'w kartonach',ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors.map(colorName)].filter(Boolean).join(' + ')
+ if(a.length)return `<div class="bar">${wide.matches?seg('only',[['','Wszystkie'],['1','W kartonach']],ui.only?'1':'','Filtr rekwizytów'):''}<span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Wybierz do sesji','link')}</div>`+grid(a)
  return `<div class="empty"><b>Nic nie pasuje</b>${esc(what)}<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`
 }
 const V={
@@ -98,7 +100,10 @@ boxes(){
   return title(boxFull(ui.box),'box:',btn('menu',I(P.dots),'ic','aria-label="Więcej o kartonie"'))+(a.length?`<div class="bar"><span>${things(a.length)}${inn<a.length?', wyjęte: '+(a.length-inn):''}</span>${btn('boxall',inn?'Wyjmij wszystkie':'Odłóż wszystkie','link')}</div>`+grid(a):`<div class="empty"><b>Karton jest pusty</b><div class="stack">${btn('add','Dodaj zdjęcia','main')}</div></div>`)
  }
  const b=store.boxes()
- return `<h2>Kartony</h2>${b.length?`<div class="grid">${b.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,mosaic(a)+`<span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
+ // Otwarty karton ma coś wyjętego, kompletny ma wszystkie swoje rzeczy w środku.
+ const state=k=>{const a=all.filter(x=>x.box===k.id);return !a.length?'empty':a.some(x=>x.out)?'open':'full'},of=m=>m==='all'?b:b.filter(k=>state(k)===m)
+ const modes=[['all','Wszystkie'],['full','Kompletne'],['open','Otwarte'],['empty','Puste']].map(([k,t])=>[k,t,of(k).length]),shown=of(ui.mode)
+ return `<h2>Kartony</h2>${b.length?seg('mode',modes,ui.mode,'Filtr kartonów'):''}${b.length&&!shown.length?`<div class="empty"><b>${{full:'Żaden karton nie jest kompletny',open:'Wszystkie rzeczy są w kartonach',empty:'Nie ma pustych kartonów'}[ui.mode]}</b></div>`:b.length?`<div class="grid">${shown.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,mosaic(a)+`<span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
 },
 ses(){
  const s=cur()
@@ -155,7 +160,12 @@ boxname:()=>pop('Opis kartonu '+ui.box,`${field('Co jest w środku?',boxName(ui.
 print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stick stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
 wait:()=>pop(ui.wait,`<p class="where" id="busy">Przygotowuję…</p><div class="prog"><i id="bar" style="width:4%"></i></div>`),
 file(){const f=ui.file;return pop('Gotowe',`<p class="where">${esc(f.note||f.name)}</p><a class="main" style="display:grid;place-items:center;text-decoration:none" href="${f.url}" download="${esc(f.name)}">Zapisz plik</a><div class="stack">${navigator.canShare?.({files:[f.file]})?btn('share','Udostępnij lub drukuj','sec'):f.file.type==='application/pdf'?`<a class="sec" style="display:grid;place-items:center;text-decoration:none" target="_blank" href="${f.url}">Otwórz i drukuj</a>`:''}</div>`)},
-set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('tags','Tagi ('+allTags().length+')','sec')}${btn('owncolors','Własne kolory ('+store.colors().length+')','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
+set:()=>wide.matches?pop('Ustawienia',`<div class="cols">${[
+ ['Katalog',btn('tags','Tagi ('+allTags().length+')','sec')+btn('owncolors','Własne kolory ('+store.colors().length+')','sec')+btn('print:','Drukuj etykiety i listy','sec')+btn('sheet:trash','Kosz ('+store.trash().length+')','sec')],
+ ['Kopia i dane',btn('backup','Zapisz kopię zapasową','sec')+btn('zips','Wczytaj kopię zapasową','sec')+btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')+'<p class="sim"><span id="space"></span></p>'],
+ ['Aplikacja',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button>`+btn('update','Sprawdź aktualizację','sec')+(installed()?'':btn('install','Zainstaluj aplikację','sec'))+`<p class="sim">Wersja ${VERSION}</p>`],
+ ['Konto',btn('sheet:pass','Zmień hasło','sec')+btn('logout','Wyloguj','sec')]
+].map(([t,h])=>`<section><h3>${t}</h3><div class="stack rows">${h}</div></section>`).join('')}</div>`,'settings'):pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${installed()?'':btn('install','Zainstaluj aplikację','sec')}${btn('tags','Tagi ('+allTags().length+')','sec')}${btn('owncolors','Własne kolory ('+store.colors().length+')','sec')}${btn('update','Sprawdź aktualizację','sec')}${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
 install(){
  const a=navigator.userAgent,ios=/iPhone|iPad/.test(a)||/Macintosh/.test(a)&&navigator.maxTouchPoints>1
  const steps=ios?['Otwórz tę stronę w Safari.','Stuknij Udostępnij (kwadrat ze strzałką w górę).','Wybierz „Do ekranu początkowego”.']
@@ -277,10 +287,12 @@ function act(changes,msg){
 const setItems=(list,set)=>list.map(x=>({kind:'item',id:x.id,set}))
 const putBack=list=>setItems(list,{out:false})
 const newBoxChange=b=>store.get('box',b)?[]:[{kind:'box',id:b,set:{name:''}}]
-const showBox=b=>{ui.tab='boxes';ui.box=b;ui.sel=null;ui.target=null;ui.shown=60}
+const showBox=b=>{ui.mode='all';ui.tab='boxes';ui.box=b;ui.sel=null;ui.target=null;ui.shown=60}
 const A={
-tab(k){const f=fresh();ui={...f,tab:k,q:ui.q,tag:ui.tag,colors:ui.colors};if(k==='find'&&ui.sheet!==undefined)ui.sheet=null;draw(true)},
-clear(){ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
+tab(k){const f=fresh();ui={...f,tab:k,q:ui.q,tag:ui.tag,colors:ui.colors,only:ui.only,mode:ui.mode};if(k==='find'&&ui.sheet!==undefined)ui.sheet=null;draw(true)},
+only(v){ui.only=!!v;ui.shown=60;draw()},
+mode(m){ui.mode=m;draw(true)},
+clear(){ui.only=false;ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
 clearq(){ui.q='';ui.shown=60;draw(true);$('q')?.focus()},
 tag(t){ui.tag=sameTag(ui.tag,t)?'':t;ui.shown=60;bars()},
 color(c){ui.colors=toggle(ui.colors,c);ui.shown=60;bars()},
@@ -350,7 +362,7 @@ makeses(){
  if(!s||sel.length)act([{kind:'session',id,set:{name:s?.name||v,items,done:false,at:s?.at||Date.now()}}],sel.length?'Dodano do sesji: '+things(sel.length):'')
  ui.sheet=null;ui.ses=id;ui.tab='ses';if(sel.length)draw(true);else A.change()
 },
-change(){const s=cur();ui.target=s.id;ui.sel=listItems(s).map(x=>x.id);ui.tab='find';ui.sheet=null;ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
+change(){ui.only=false;const s=cur();ui.target=s.id;ui.sel=listItems(s).map(x=>x.id);ui.tab='find';ui.sheet=null;ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
 saveses(){const v=$('nm').value.trim();if(v)act([{kind:'session',id:ui.ses,set:{name:v}}],'Zapisane')},
 sesdone(v){act([{kind:'session',id:ui.ses,set:{done:!!v}}],v?'Sesja zakończona':'Sesja jest znów na liście')},
 delses(){const id=ui.ses;ui.ses=null;act([{kind:'session',id,set:{gone:true}}],'Usunięto sesję. Rzeczy zostały.')},

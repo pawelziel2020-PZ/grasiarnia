@@ -140,6 +140,10 @@ nav{width:100%}nav button{max-width:150px;width:100%;justify-self:center}
  .sheet.fit .side .stack{margin-top:8px;gap:8px}.sheet.fit .main,.sheet.fit .sec{min-height:48px}
 }
 nav strong,nav .desk,.facts{display:none}
+/* przełącznik widoku: jeden wybór naraz */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:auto;background:#e6e2e0;border-radius:14px;padding:3px;margin-bottom:14px}
+.seg button{min-height:44px;padding:0 6px;border-radius:11px;font-size:16px;color:var(--soft)}.seg small{display:none}
+.seg [aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0002}
 
 /* ---------- komputer: zdjęcia na białym stole, menu z boku, narzędzia w jednym rzędzie ---------- */
 @media(min-width:900px) and (min-height:561px){
@@ -192,7 +196,7 @@ nav strong,nav .desk,.facts{display:none}
  .main,.sec{min-height:42px;font-size:16px;border-radius:10px;padding:6px 18px}.sec{border-width:1px;border-color:#cfcac7}
  .main:hover:not(:disabled){background:#6b0303}.sec:hover:not(:disabled){border-color:#8d8683}
  main .main,main .sec{width:auto}main .stack{display:flex;flex-wrap:wrap;margin-top:22px}main .empty .stack{justify-content:center}
- main:has(>.tools){display:flex;flex-direction:column}main:has(>.tools)>*{flex:none}main>.grid{order:2}main>.empty{order:2}main .tools{order:1;margin:0 0 22px!important}main .prog~.tools{margin-top:18px!important}main>.main+.grid{margin-top:22px}
+ main:has(>.tools){display:flex;flex-direction:column}main:has(>.tools)>*{flex:none}main>.seg{order:1;margin-bottom:22px}main>.grid,main>.empty{order:2}main .tools{margin:0 0 22px!important}main .prog~.tools{margin-top:18px!important}main>.main+.grid{margin-top:22px}
  .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px 14px}
  .item,.ses{background:var(--bg);border-radius:12px;box-shadow:none;margin:0;font-size:16px}main .item{min-height:66px}main .item .pic{width:50px}.ses .pic{width:72px;border-radius:8px}.ses b{font-size:17px}
  button.item:hover,.ses:hover{background:#eeebe9}
@@ -227,11 +231,13 @@ nav strong,nav .desk,.facts{display:none}
  /* wybieranie rzeczy: tytuł u góry, szukanie pod nim */
  #app:has(#nav button)>main>h2+.find{max-width:600px;margin:0 0 16px}
  main .head>.ic:first-child{margin-left:-10px}
+ .seg{width:fit-content;border-radius:10px;background:#eeebe9;margin:0}.seg button{min-height:32px;padding:0 13px;font-size:15px;border-radius:8px}.seg button:hover{color:var(--ink)}.seg small{display:inline;color:var(--soft);font-weight:400;margin-left:3px;font-size:14px}
+ .sheet.settings{max-width:700px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px}.cols h3{margin:0 0 6px;padding-left:14px}.cols .sim{margin:4px 0 0;padding-left:14px}.cols .sw{background:none;font-weight:400;min-height:42px;padding:0 14px}.cols .sw i{scale:.8;transform-origin:right}
  .shots:empty,#next:empty,#busy:empty{display:none}
  /* dłuższe menu w oknie to zwykła lista, nie stos przycisków */
- .sheet .stack:not(.pair):has(>.sec:nth-child(3)){gap:0;margin-top:10px}
- .sheet .stack:not(.pair):has(>.sec:nth-child(3))>.sec{border:0;border-radius:8px;text-align:left;font-weight:400;padding:6px 14px;background:none}
- .sheet .stack:not(.pair):has(>.sec:nth-child(3))>.sec:hover{background:var(--bg)}
+ .sheet .stack.rows,.sheet .stack:not(.pair):has(>.sec:nth-child(3)){gap:0;margin-top:10px}
+ .sheet .rows>.sec,.sheet .stack:not(.pair):has(>.sec:nth-child(3))>.sec{border:0;border-radius:8px;text-align:left;font-weight:400;padding:6px 14px;background:none}
+ .sheet .rows>.sec:hover,.cols .sw:hover,.sheet .stack:not(.pair):has(>.sec:nth-child(3))>.sec:hover{background:var(--bg)}
  .sheet.fit>.stack:has(>#pickuse){grid-template-columns:1fr 1fr}.sheet.fit #pickuse{order:2}
  .big header{height:89px!important}.big nav button{font-size:18px}
 }
