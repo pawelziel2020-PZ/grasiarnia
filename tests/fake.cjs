@@ -22,8 +22,9 @@ exports.cloud=()=>{
   if(p.startsWith('/auth/v1/token')){const b=r.postDataJSON();return b.password&&b.password!=='dobre-haslo'?json({code:'invalid_credentials',message:'Invalid login credentials'},400):json(session())}
   if(p.startsWith('/auth/v1/user'))return json(session().user)
   if(p.startsWith('/auth/'))return json({})
-  if(p.endsWith('/grasiarnia_push')){const {changes}=r.postDataJSON();c.rev++;c.pushes++;for(const x of changes){const k=x.kind+'/'+x.id;c.rows.set(k,{kind:x.kind,id:x.id,rev:c.rev,data:{...c.rows.get(k)?.data,...x.set}})}return json(c.rev)}
+  if(p.endsWith('/grasiarnia_push')){const {changes}=r.postDataJSON();if(c.refuse?.test(JSON.stringify(changes)))return json({code:'22P05',message:'unsupported Unicode escape sequence'},400);c.rev++;c.pushes++;for(const x of changes){const k=x.kind+'/'+x.id;c.rows.set(k,{kind:x.kind,id:x.id,rev:c.rev,data:{...c.rows.get(k)?.data,...x.set}})}return json(c.rev)}
   if(p.endsWith('/grasiarnia_pull')){const a=r.postDataJSON(),key=x=>[String(x.rev).padStart(9,'0'),x.kind,x.id].join('~'),from=[String(a.after_rev).padStart(9,'0'),a.after_kind,a.after_id].join('~');return json([...c.rows.values()].filter(x=>key(x)>from).sort((x,y)=>key(x)<key(y)?-1:1).slice(0,a.lim))}
+  if(p.endsWith('/asiarnia_gallery')&&c.slow)await c.slow
   if(p.endsWith('/grasiarnia_usage'))return json([...c.files.values()].reduce((n,f)=>n+f.length,0))
   if(p.endsWith('/asiarnia_gallery'))return json(c.old.items.map(i=>({id:i.id,item:i})))
   if(p.endsWith('/asiarnia_revision'))return json([c.old.rev])

@@ -3,7 +3,7 @@ import {BUCKET} from './config.js'
 
 let db,client,uid,busy=false,again=false,timer,chain=Promise.resolve()
 const base=new Map(),out=new Map(),view=new Map()   // stan z chmury, niewysłane zmiany, wynik dla ekranu
-let uploads=new Set(),removals=new Set(),cursor=[0,'','']
+let uploads=new Set(),removals=new Set(),replaced=new Map(),refused=new Map(),cursor=[0,'','']
 const listeners=new Set(),tabs='BroadcastChannel' in self?new BroadcastChannel('grasiarnia'):null
 export const status={online:navigator.onLine,state:'idle',pending:0,broken:false,ready:false,problem:'',stuck:null}
 export const onChange=f=>listeners.add(f)
@@ -30,7 +30,7 @@ function merge(key){
 }
 
 export async function open(supabase,userId){
- client=supabase;uid=userId;base.clear();out.clear();view.clear();status.ready=false
+ client=supabase;uid=userId;refused.clear();status.problem='';base.clear();out.clear();view.clear();status.ready=false
  db=await new Promise((ok,no)=>{
   const r=indexedDB.open('grasiarnia-'+userId,1)
   r.onupgradeneeded=()=>{for(const s of ['base','out','kv','photos'])r.result.createObjectStore(s)}
@@ -38,14 +38,20 @@ export async function open(supabase,userId){
  })
  db.onversionchange=()=>db.close()
  await reload()
+ // Po zmianie zdjęcia stare czeka dobę, żeby „Cofnij” miało do czego wrócić. Potem znika, jeśli nikt go nie używa.
+ const old=[...replaced].filter(([,t])=>t<Date.now()-864e5).map(([i])=>i)
+ if(old.length){
+  for(const i of old){replaced.delete(i);removals.add(i)}
+  await write(['kv'],s=>{s.put([...removals],'removals');s.put([...replaced],'replaced')}).catch(()=>{})
+ }
 }
 async function reload(){
  const t=db.transaction(['base','out','kv']),all=async s=>{const o=t.objectStore(s),k=wrap(o.getAllKeys()),v=wrap(o.getAll());return [await k,await v]}
- const [[bk,bv],[ok,ov],cur,up,rem]=await Promise.all([all('base'),all('out'),wrap(t.objectStore('kv').get('cursor')),wrap(t.objectStore('kv').get('uploads')),wrap(t.objectStore('kv').get('removals'))])
+ const [[bk,bv],[ok,ov],cur,up,rem,rep]=await Promise.all([all('base'),all('out'),wrap(t.objectStore('kv').get('cursor')),wrap(t.objectStore('kv').get('uploads')),wrap(t.objectStore('kv').get('removals')),wrap(t.objectStore('kv').get('replaced'))])
  base.clear();out.clear();view.clear()
  bk.forEach((k,i)=>base.set(k,bv[i]));ok.forEach((k,i)=>out.set(k,ov[i]))
  for(const k of new Set([...bk,...ok]))merge(k)
- cursor=cur||[0,'',''];uploads=new Set(up||[]);removals=new Set(rem||[])
+ cursor=cur||[0,'',''];uploads=new Set(up||[]);removals=new Set(rem||[]);replaced=new Map(rep||[])
  status.ready=status.ready||!!cur;tell()
 }
 if(tabs)tabs.onmessage=()=>{if(db)chain.then(reload).catch(()=>{})}
@@ -60,15 +66,23 @@ export const colors=()=>list('color').filter(x=>/^#[0-9a-f]{6}$/.test(x.hex)).so
 export const get=(kind,id)=>{const x=view.get(kind+'/'+id);return x&&!x.gone?x:null}
 export const known=(kind,id)=>view.has(kind+'/'+id)
 
+// Lista sesji zmieniona w dwóch miejscach: zostają obie zmiany, dodane i usunięte rzeczy.
+export function mergeList(from,mine,theirs){
+ const f=new Set(from||[]),m=new Set(mine||[]),t=new Set(theirs||[])
+ return [...[...m].filter(i=>t.has(i)||!f.has(i)),...[...t].filter(i=>!f.has(i)&&!m.has(i))]
+}
 // changes: [{kind,id,set:{pole:wartość}}]. Zwraca zmianę odwrotną, czyli gotowe „Cofnij”.
 export function change(changes){
- const back=[],puts=[]
- for(const {kind,id,set} of changes){
+ const back=[],puts=[];let swapped=false
+ for(const {kind,id,set:put,from} of changes){
   const key=kind+'/'+id,now=view.get(key)||{},old={}
+  const set=from&&put.items&&now.items?{...put,items:mergeList(from,put.items,now.items)}:put
   for(const f in set)if(!same(now[f],set[f]))old[f]=now[f]??null
-  if(!Object.keys(old).length&&view.has(key))continue
+  if(!Object.keys(old).length&&view.has(key)&&!(now.gone&&!set.gone))continue
   if(!view.has(key)||now.gone)old.gone=true
-  back.unshift({kind,id,set:old})
+  // Cofnięcie listy sesji odwraca tylko tę zmianę, nie rusza dopisanych w międzyczasie rzeczy.
+  back.unshift({kind,id,set:old,...(kind==='session'&&set.items&&{from:set.items})})
+  if(kind==='item'&&set.photo&&now.photo&&set.photo!==now.photo){replaced.set(now.photo,Date.now());swapped=true}
   const next={...out.get(key),...set}
   if(!('gone' in set)&&now.gone)next.gone=null
   out.set(key,next);merge(key);puts.push([key,next])
@@ -76,6 +90,7 @@ export function change(changes){
  if(!puts.length)return null
  const saved=write(['out'],s=>{for(const [k,v] of puts)s.put(v,k)})
  saved.then(()=>{status.broken=false;tabs?.postMessage(1)},()=>{status.broken=true;tell('error')})
+ if(swapped)kv.set('replaced',[...replaced]).catch(()=>{})
  tell('local');later(500)
  return {back,saved}
 }
@@ -132,7 +147,7 @@ function reason(e){
  const code=Number(e?.statusCode||e?.status)||0,text=[e?.name,e?.code,e?.message].join(' ')
  if(e instanceof DOMException&&e.name!=='AbortError')return 'phone'
  if(code===402||/quota|read-only transaction|25006|53100/i.test(text))return 'full'
- if(code===401||code===403||/jwt|42501|unauthorized|row-level/i.test(text))return 'login'
+ if(code===401||code===403||/jwt|42501|not_allowed|unauthorized|row-level/i.test(text))return 'login'
  if(!code&&/fetch|network|load failed|abort|timeout/i.test(text))return 'net'
  return 'server'
 }
@@ -142,22 +157,44 @@ export function later(ms=0){clearTimeout(timer);timer=setTimeout(sync,ms)}
 export async function sync(){
  if(busy){again=true;return}
  if(!db||!client)return
+ // Po zwolnieniu miejsca zapisz jeszcze raz to, czego telefon nie przyjął.
+ if(status.broken)write(['out'],s=>{for(const [k,v] of out)s.put(v,k)}).then(()=>{status.broken=false;tell('status')},()=>{})
  status.online=navigator.onLine
  if(!navigator.onLine){status.state='offline';tell('status');return}
  busy=true;const mine=uid
  try{
   const work=async()=>{
    status.state='busy';tell('status')
+   // Najpierw poznaj listy sesji z drugiego urządzenia, dopiero potem wyślij swoje.
+   if([...out].some(([k,v])=>k.startsWith('session/')&&v.items&&base.has(k))){await pull();if(uid!==mine)return}
    const failed=await push();if(uid!==mine)return
    await pull();if(uid!==mine)return
+   heal()
    await clearFiles()
-   status.state=failed?'error':'idle';status.problem=failed;if(!status.ready){status.ready=true;tell()}
+   status.state=failed&&failed!=='refused'?'error':'idle';status.problem=failed;if(!status.ready){status.ready=true;tell()}
   }
   await (navigator.locks?navigator.locks.request('grasiarnia-sync',work):work())
  }catch(e){status.state=navigator.onLine?'error':'offline';status.problem=navigator.onLine?reason(e):'';console.warn('sync',e?.message||e)}
  busy=false;tell('status')
  if(again){again=false;later(50)}
  else if(status.state==='error')later(20000)
+}
+// Karton usunięty na jednym urządzeniu, gdy na drugim coś do niego włożono: wraca razem ze swoim opisem.
+function heal(){
+ const lost=new Set(list('item').filter(x=>!x.deleted&&/^(0[1-9]|[1-9]\d)$/.test(x.box)&&!get('box',x.box)).map(x=>x.box))
+ if(!lost.size)return
+ change([...lost].map(id=>({kind:'box',id,set:{name:view.get('box/'+id)?.name||''}})));tell()
+}
+// Wysyła paczkę. Gdy baza odrzuci dane, dzieli paczkę, aż znajdzie wadliwy wpis, a resztę wysyła. Zwraca przyjęte wpisy.
+async function send(part){
+ const {error,status:code}=await client.rpc('grasiarnia_push',{changes:part.map(([k,set])=>{const [kind,...id]=k.split('/');return {kind,id:id.join('/'),set}})})
+ if(!error)return part
+ const e=Object.assign(error,{status:code})
+ if(![400,409,413,422].includes(code)||reason(e)!=='server')throw e
+ if(part.length>1){const half=part.length>>1;return [...await send(part.slice(0,half)),...await send(part.slice(half))]}
+ // Tyle odrzuconych naraz to awaria chmury, a nie wada pojedynczych wpisów.
+ if(refused.size>=10)throw e
+ console.warn('odrzucony wpis',part[0][0],e.message);refused.set(part[0][0],JSON.stringify(part[0][1]));return []
 }
 async function push(){
  let failed='';status.stuck=null
@@ -167,17 +204,15 @@ async function push(){
    console.warn('zdjęcie',e?.message||e)
    if(e?.message==='brak pliku'){
     const x=[...view.values()].find(x=>x.kind==='item'&&!x.gone&&x.photo===id)
-    if(x){status.stuck=x.id;failed||='file'}else{uploads.delete(id);await kv.set('uploads',[...uploads])}   // nikt już go nie potrzebuje
+    if(x){status.stuck=x;failed||='file'}else{uploads.delete(id);await kv.set('uploads',[...uploads])}   // nikt już go nie potrzebuje
    }else failed=reason(e)
    if(!navigator.onLine)break
   }
  }
  // Wpis czeka na swoje zdjęcie, reszta idzie dalej.
- const ready=[...out].filter(([k])=>!(k.startsWith('item/')&&uploads.has(view.get(k)?.photo)))
+ const ready=[...out].filter(([k])=>!(k.startsWith('item/')&&uploads.has(view.get(k)?.photo))&&refused.get(k)!==JSON.stringify(out.get(k)))
  for(let i=0;i<ready.length;i+=200){
-  const part=ready.slice(i,i+200).map(([k,set])=>[k,structuredClone(set)])
-  const {error,status:code}=await client.rpc('grasiarnia_push',{changes:part.map(([k,set])=>{const [kind,...id]=k.split('/');return {kind,id:id.join('/'),set}})})
-  if(error)throw Object.assign(error,{status:code})
+  const part=await send(ready.slice(i,i+200).map(([k,set])=>[k,structuredClone(set)]))
   const baseRows=[],outRows=[]
   for(const [k,sent] of part){
    base.set(k,{...base.get(k),...sent})
@@ -187,16 +222,22 @@ async function push(){
   }
   await write(['base','out'],(b,o)=>{for(const [k,v] of baseRows)b.put(v,k);for(const [k,v] of outRows)v?o.put(v,k):o.delete(k)})
  }
+ for(const [k,v] of refused)if(!out.has(k)||JSON.stringify(out.get(k))!==v)refused.delete(k)
+ if(refused.size&&!failed){failed='refused';status.stuck=view.get([...refused.keys()][0])}
  return failed
 }
 async function pull(){
  for(;;){
   const {data,error,status:code}=await client.rpc('grasiarnia_pull',{after_rev:cursor[0],after_kind:cursor[1],after_id:cursor[2],lim:500})
   if(error)throw Object.assign(error,{status:code})
-  let changed=false
-  for(const r of data){const k=r.kind+'/'+r.id;if(!same(base.get(k),r.data)){base.set(k,r.data);changed=true}merge(k)}
+  let changed=false;const lists=[]
+  for(const r of data){
+   const k=r.kind+'/'+r.id,mine=out.get(k)
+   if(r.kind==='session'&&mine?.items&&r.data.items){mine.items=mergeList(base.get(k)?.items,mine.items,r.data.items);lists.push([k,mine])}
+   if(!same(base.get(k),r.data)){base.set(k,r.data);changed=true}merge(k)
+  }
   if(data.length){const l=data.at(-1);cursor=[l.rev,l.kind,l.id]}
-  await write(['base','kv'],(b,s)=>{for(const r of data)b.put(r.data,r.kind+'/'+r.id);s.put(cursor,'cursor')})
+  await write(['base','kv','out'],(b,s,o)=>{for(const r of data)b.put(r.data,r.kind+'/'+r.id);for(const [k,v] of lists)o.put(v,k);s.put(cursor,'cursor')})
   if(changed){tell();tabs?.postMessage(1)}
   if(data.length<500)return
  }

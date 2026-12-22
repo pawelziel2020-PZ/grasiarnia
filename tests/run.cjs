@@ -1,4 +1,4 @@
-// Uruchomienie: node tests/run.cjs [glowne|komputer|kolory|qr|rzecz|bledy|offline|wersja]  (bez nazwy: wszystkie po kolei)
+// Uruchomienie: node tests/run.cjs [glowne|komputer|kolory|qr|rzecz|bledy|synchro|okna|offline|wersja]  (bez nazwy: wszystkie po kolei)
 const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID,next}=require('./fake.cjs')
 const out=process.env.OUT||path.join(require('os').tmpdir(),'grasiarnia-test');fs.mkdirSync(out,{recursive:true})
 let bad=0;const ok=(v,t,x='')=>{console.log((v?'ok   ':'BŁĄD ')+t+(v?'':'  '+JSON.stringify(x)));if(!v)bad++}
@@ -318,6 +318,74 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
   e.fail={upload:[500,{message:'x'}]};const lost=await st('s=>s.items().find(x=>x.name).id');await st('async(s,i)=>{const f=new Blob(["x"]),id=await s.addPhoto(f,f);await s.queueUpload([id]);s.change([{kind:"item",id:i,set:{photo:id}}])}',lost);await wipe();e.fail={};await again();const nm=await st('(s,i)=>s.get("item",i).name',lost);ok((await bar()).includes('Brakuje zdjęcia: '+nm),'przyczyna: brak zdjęcia z nazwą rzeczy',await bar());await shot(p,'55-brak-pliku')
   await pause(460);await p.click('[data-a="tab:find"]');await p.fill('#q',nm);await p.click('[data-a="item:'+lost+'"]');await tap(p,'Edytuj','.sheet');await pick(sample[3].jpg);await pause(1500);await tap(p,'Zapisz','.sheet');ok(await settle(p),'nowe zdjęcie odblokowuje wysyłanie',await bar());await again();ok(await bar()==='','komunikat o braku zdjęcia znika',await bar())
   ok(!p.errors.length,'bez błędów w konsoli',p.errors);await b.close()
+ }
+ /* ---- dwa urządzenia, odrzucony wpis, stare zdjęcia ---- */
+ const tools=p=>({st:(f,a)=>p.evaluate(new Function('a','return import("./js/store.js").then(s=>('+f+')(s,a))'),a),bar:()=>text(p,'#net')})
+ const copyOld=()=>{const e=cloud();e.old=c.old;for(const [k,v] of c.files)if(k.startsWith('asiarnia/'))e.files.set(k,v);return e}
+ if(run('synchro')){
+  b=await chromium.launch(chrome);const e=copyOld(),p=await newPage(e);await bring(p);const p2=await newPage(e);await login(p2);await p2.waitForSelector('#res .card')
+  const A=tools(p),B=tools(p2),sync='s=>s.sync()',ids=await A.st('s=>s.items().map(x=>x.id)'),items='s=>s.get("session","s1")?.items'
+  await A.st('(s,i)=>{s.change([{kind:"session",id:"s1",set:{name:"Próba",items:i,done:false,at:9e12}}])}',ids.slice(0,3));await settle(p);await B.st(sync)
+  /* oba urządzenia zmieniają tę samą listę: A dodaje 3 i usuwa 0, B dodaje 4 */
+  await A.st('(s,i)=>{s.change([{kind:"session",id:"s1",set:{items:[i[3],i[1],i[2]]}}])}',ids);await A.st(sync)
+  await B.st('(s,i)=>{window.r=s.change([{kind:"session",id:"s1",set:{items:[i[4],i[0],i[1],i[2]]}}])}',ids);await B.st(sync);await A.st(sync)
+  const want=[1,2,3,4].map(i=>ids[i]).sort().join(),la=(await A.st(items)).sort().join(),lb=(await B.st(items)).sort().join();ok(la===want&&lb===want,'lista sesji łączy zmiany z dwóch urządzeń',[la,lb,want])
+  await B.st('s=>{s.change(window.r.back)}');await B.st(sync);await A.st(sync);ok((await A.st(items)).sort().join()===[1,2,3].map(i=>ids[i]).sort().join(),'cofnięcie listy nie rusza zmian z drugiego urządzenia',await A.st(items))
+  /* w trakcie wybierania rzeczy dochodzi zmiana z drugiego urządzenia */
+  await p.click('[data-a="tab:ses"]');await p.click('[data-a="ses:s1"]');await pause(460);await tap(p,'Dodaj lub usuń rzeczy','#view');await p.click('[data-a="pick:'+ids[5]+'"]')
+  await B.st('(s,i)=>{s.change([{kind:"session",id:"s1",set:{items:[...s.get("session","s1").items,i[6]]}}])}',ids);await B.st(sync);await A.st(sync);await tap(p,/^Gotowe/);await settle(p)
+  ok((await A.st(items)).sort().join()===[1,2,3,5,6].map(i=>ids[i]).sort().join(),'wybieranie rzeczy nie gubi dopisanej w tym czasie',await A.st(items));await B.st(sync)
+
+  /* karton usunięty tu, rzecz włożona tam */
+  await A.st('s=>{s.change([{kind:"box",id:"07",set:{name:"Lampki"}}])}');await A.st(sync);await B.st(sync)
+  await A.st('s=>{s.change([{kind:"box",id:"07",set:{gone:true}}])}');await B.st('(s,i)=>{s.change([{kind:"item",id:i,set:{box:"07"}}])}',ids[8]);await A.st(sync);await B.st(sync);await settle(p2);await A.st(sync);await settle(p)
+  ok(await A.st('s=>s.get("box","07")?.name')==='Lampki'&&await B.st('s=>s.get("box","07")?.name')==='Lampki','usunięty karton z rzeczą wraca z opisem')
+  await A.st('s=>{s.change([{kind:"box",id:"08",set:{name:""}}]);s.change([{kind:"box",id:"08",set:{gone:true}}]);s.change([{kind:"box",id:"08",set:{name:""}}])}');ok(await A.st('s=>!!s.get("box","08")'),'usunięty karton bez opisu można dodać ponownie')
+
+  /* odrzucony wpis */
+  await settle(p);e.refuse=/ZATRUTE/;await A.st('(s,i)=>{s.change([{kind:"item",id:i[9],set:{name:"ZATRUTE"}},{kind:"item",id:i[10],set:{name:"Dobre"}},{kind:"item",id:i[11],set:{name:"Dobre 2"}}])}',ids)
+  await B.st('(s,i)=>{s.change([{kind:"item",id:i,set:{name:"Z drugiego"}}])}',ids[12]);await B.st(sync);await A.st(sync);await pause(200)
+  ok(e.rows.get('item/'+ids[10]).data.name==='Dobre'&&e.rows.get('item/'+ids[11]).data.name==='Dobre 2'&&await A.st('(s,i)=>s.get("item",i).name',ids[12])==='Z drugiego','jeden odrzucony wpis nie zatrzymuje reszty')
+  ok(/nie przyjęła jednej zmiany: ZATRUTE/.test(await A.bar()),'komunikat wskazuje odrzuconą rzecz',await A.bar());await shot(p,'60-odrzucone');const k0=e.pushes,l0=e.log.length;await A.st(sync);ok(!e.log.slice(l0).some(x=>x.endsWith('grasiarnia_push')),'odrzucony wpis nie jest wysyłany w kółko')
+  await A.st('(s,i)=>{s.change([{kind:"item",id:i,set:{name:"Poprawione"}}])}',ids[9]);await A.st(sync);ok(await settle(p)&&e.rows.get('item/'+ids[9]).data.name==='Poprawione'&&await A.bar()==='','po poprawieniu wszystko wysłane',await A.bar());e.refuse=null
+
+  /* stare zdjęcie po zmianie */
+  const old=await A.st('(s,i)=>s.get("item",i).photo',ids[2]);await A.st('async(s,i)=>{const f=await s.photo(s.get("item",i).photo,"full"),id=await s.addPhoto(f,f);await s.queueUpload([id]);s.change([{kind:"item",id:i,set:{photo:id}}])}',ids[2]);await settle(p)
+  const has=x=>e.files.has(`grasiarnia/${UID}/${x}/full.jpg`);await p.reload();await p.waitForSelector('#res .card');await A.st(sync);ok(has(old),'stare zdjęcie zostaje przez dobę')
+  const keep=await A.st('(s,i)=>s.get("item",i).photo',ids[3]);await A.st('(s,a)=>s.kv.set("replaced",a.map(i=>[i,1]))',[old,keep]);await p.reload();await p.waitForSelector('#res .card');await A.st(sync);await pause(500)
+  ok(!has(old)&&has(keep)&&has(await A.st('(s,i)=>s.get("item",i).photo',ids[2])),'potem znika tylko nieużywane')
+  ok(!p.errors.length&&!p2.errors.length,'synchronizacja bez błędów w konsoli',[p.errors,p2.errors]);await b.close()
+ }
+ /* ---- okna, pierwsze wczytanie, pełna pamięć, klawiatura ---- */
+ if(run('okna')){
+  b=await chromium.launch(chrome);const e=copyOld();e.fail={push:[500,{message:'x'}]}
+  const p=await newPage(e),{st,bar}=tools(p),say=()=>text(p,'.toast');await p.route('**/rpc/grasiarnia_pull',r=>e.stop?r.fulfill({status:500,headers:{'access-control-allow-origin':'*'},contentType:'application/json',body:'{"message":"boom"}'}):r.fallback());e.stop=true;e.fail={}
+  await login(p);await p.waitForSelector('text=Nie mogę wczytać Twoich rzeczy');ok(/Chmura chwilowo nie działa/.test(await text(p,'#load')),'pierwsze wczytanie: przyczyna zamiast czekania');await shot(p,'61-wczytanie')
+  await p.click('[data-a="tab:boxes"]');ok(await p.locator('#load').count()===1,'pozostałe zakładki też mówią o wczytywaniu');await p.click('[data-a="tab:find"]')
+  e.stop=false;await pause(460);await tap(p,'Spróbuj jeszcze raz');await p.waitForSelector('text=Tu będą Twoje rekwizyty');ok(true,'ponowna próba działa')
+
+  /* wczytywanie w tle nie przerywa pisania */
+  let go;e.slow=new Promise(r=>go=r);await pause(460);await tap(p,'Przenieś ze starej aplikacji');await p.waitForSelector('#bar');await pause(460);await p.click('[data-a=close]');await pause(460);await p.click('[data-a="tab:boxes"]');await tap(p,'Nowy karton');await p.fill('#nm','Mój opis')
+  go();e.slow=null;await p.waitForSelector('.toast');ok(await p.inputValue('#nm')==='Mój opis'&&/^Dodane: 21/.test(await say()),'koniec wczytywania nie zamyka otwartego okna',await say());await tap(p,'Zapisz','.sheet');ok(await st('s=>s.items().length')===21&&await st('s=>s.boxes().some(b=>b.name==="Mój opis")'),'wpisany opis zapisany');await settle(p)
+
+  /* pełna pamięć */
+  await p.evaluate(()=>{const o=window.staryPut=IDBObjectStore.prototype.put;IDBObjectStore.prototype.put=function(v,k){if(window.pelna)throw new DOMException('pelno','QuotaExceededError');return o.call(this,v,k)};window.pelna=true})
+  await pause(460);await tap(p,'Dodaj','#top');await p.setInputFiles('#files',{name:'a.jpg',mimeType:'image/jpeg',buffer:sample[0].jpg});await p.waitForFunction(()=>/nie ma miejsca/.test(document.querySelector('#busy').textContent)).then(()=>ok(true,'pełna pamięć: właściwy komunikat'),()=>ok(false,'pełna pamięć: komunikat'))
+  await p.click('[data-a=close]');await st('s=>{s.change([{kind:"box",id:"20",set:{name:"x"}}])}');await pause(200);ok(/nie zapisuje zmian/.test(await bar()),'pełna pamięć: ostrzeżenie',await bar());await p.evaluate(()=>{window.pelna=false});await st('s=>s.sync()');await pause(300);ok(await bar()==='','ostrzeżenie znika po zwolnieniu miejsca',await bar());ok(await settle(p),'zmiana sprzed zwolnienia miejsca wysłana')
+
+  /* klawiatura wraca na miejsce */
+  await p.click('[data-a="tab:find"]');const at=()=>p.evaluate(()=>document.activeElement?.dataset.a||document.activeElement?.id||document.activeElement?.tagName);const it=await p.locator('#res .open').nth(3).getAttribute('data-a');await p.locator('#res .open').nth(3).focus();await p.keyboard.press('Enter');await p.waitForSelector('.sheet');await p.keyboard.press('Escape');ok(await at()===it,'Esc oddaje fokus otwartej rzeczy',await at())
+  await p.locator('[data-a="'+it+'"]').press('Enter');await p.locator('[data-a=edit]').press('Enter');await pause(100);await p.locator('[data-a=del]').press('Enter');ok(await at()==='view','po usunięciu rzeczy fokus na liście',await at())
+
+  /* większe litery */
+  await p.evaluate(()=>localStorage.setItem('grasiarnia-big','1'));for(const w of [320,360,390]){await p.setViewportSize({width:w,height:700});await pause(460);await p.click('[data-a="tab:find"]');await p.click('[data-a="tab:boxes"]')
+   const o=await p.evaluate(()=>[...document.querySelectorAll('#view .seg button')].map(x=>{const r=document.createRange();r.selectNodeContents(x.firstChild);const q=r.getBoundingClientRect(),y=x.getBoundingClientRect();return Math.round(Math.min(q.left-y.left,y.right-q.right))}));ok(o.length===4&&o.every(x=>x>=3),'większe litery '+w+': filtry się nie stykają',o);await shot(p,'62-filtry-'+w)
+   await pause(460);await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');const t=await p.evaluate(()=>{const n=document.querySelector('.item .n'),r=document.createRange();r.selectNodeContents(n);return Math.round(document.querySelector('.item .link').getBoundingClientRect().left-r.getBoundingClientRect().right)});ok(t>=0,'większe litery '+w+': Przywróć obok nazwy',t);await shot(p,'63-kosz-'+w);await p.click('[data-a=close]')
+   if(await p.locator('.sheet').count()){await pause(460);await p.click('[data-a=close]')}}
+  /* wygasły link do hasła */
+  const q=await newPage(e);await q.goto('about:blank');await q.goto(s.url+'?nosw#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid');await q.waitForSelector('#forgot');ok(/już nie działa/.test(await text(q,'#err')),'wygasły link: wyjaśnienie i nowy formularz');await shot(q,'64-link')
+  await p.goto('about:blank');await p.goto(s.url+'?nosw#error=access_denied&error_code=otp_expired');await p.waitForSelector('.toast');ok(/w Ustawieniach/.test(await say()),'wygasły link po zalogowaniu',await say())
+  ok(!p.errors.length&&!q.errors.length,'okna bez błędów w konsoli',[p.errors,q.errors]);await b.close()
  }
  /* ---- start zupełnie bez internetu ---- */
  if(run('offline')){b=await chromium.launch(chrome);const w=await newPage(c,{sw:true});await bring(w);await w.evaluate(()=>navigator.serviceWorker.ready);await pause(1500);await w.reload();await w.waitForSelector('#res .card');await pause(800)
