@@ -40,11 +40,11 @@ export async function labels(boxes){
 }
 
 const line=(doc,y)=>doc.setDrawColor(192).setLineWidth(.18).line(12,y,198,y)
-async function photo(doc,x,mid,top){
+async function photo(doc,x,mid,top,w=41,h=30){
  try{
-  const src='data:image/jpeg;base64,'+await base64(await store.photo(x.photo)),p=doc.getImageProperties(src),k=Math.min(41/p.width,30/p.height)
-  doc.addImage(src,'JPEG',mid-p.width*k/2,top+15-p.height*k/2,p.width*k,p.height*k,x.photo);return true
- }catch{font(doc,8,120).text('brak zdjęcia',mid,top+15,{align:'center'});return false}
+  const src='data:image/jpeg;base64,'+await base64(await store.photo(x.photo)),p=doc.getImageProperties(src),k=Math.min(w/p.width,h/p.height)
+  doc.addImage(src,'JPEG',mid-p.width*k/2,top+h/2-p.height*k/2,p.width*k,p.height*k,x.photo);return true
+ }catch{font(doc,8,120).text('brak zdjęcia',mid,top+h/2,{align:'center'});return false}
 }
 function footer(doc){
  const pages=doc.getNumberOfPages(),date=new Date().toLocaleDateString('pl-PL')
@@ -84,29 +84,58 @@ export async function contents(boxes,items,progress){
  return {blob:doc.output('blob'),missing}
 }
 
-// Lista na sesję: rzeczy po kolei kartonami, przy każdej kratka do odhaczenia długopisem.
+// Lista na sesję: każdy karton w swojej ramce jak w aplikacji, przy rzeczach kratka do odhaczenia długopisem.
+const cut=(doc,text,w,max)=>{
+ const all=doc.splitTextToSize(text,w),l=all.slice(0,max)
+ if(all.length>max){let t=l[max-1];while(t&&doc.getTextWidth(t+'…')>w)t=t.slice(0,-1);l[max-1]=t.trimEnd()+'…'}
+ return l
+}
 export async function session(s,items,progress){
- const doc=await paper('grASIArnia – '+clean(s.name)),n=items.length;let done=0,missing=0
+ const doc=await paper('grASIArnia – '+clean(s.name)),n=items.length,CELL=41.25,PAD=1.5,GAP=3,END=277;let done=0,missing=0,top
+ const boxes=[...new Set(items.map(x=>x.box))].sort()
  const header=()=>{
   font(doc,9,90).text('grASIArnia',12,15)
   let size=24;while(font(doc,size,25).getTextWidth(clean(s.name))>186&&size>12)size--
-  doc.text(doc.splitTextToSize(clean(s.name),186)[0]||'Sesja',12,26)
-  font(doc,10,65).text('Rzeczy: '+n+'     Kartony: '+new Set(items.map(x=>x.box)).size,12,34);line(doc,39)
+  doc.text(cut(doc,clean(s.name)||'Sesja',186,1),12,26)
+  font(doc,10,65).text('Rzeczy: '+n+'     Kartony: '+boxes.length,12,34);line(doc,39);top=43
  }
- header();let top=43
- for(let i=0;i<n;i+=4){
-  const row=items.slice(i,i+4).map(x=>({x,lines:font(doc,10).splitTextToSize(clean(x.name)||'Bez nazwy',43).slice(0,3)}))
-  const h=45+Math.max(...row.map(o=>o.lines.length))*4.4
-  if(top+h>280){doc.addPage();header();top=43}
-  for(const [j,{x,lines}] of row.entries()){
-   if(progress(++done,n)===false)throw Error('przerwane')
-   const mid=12+46.5*(j+.5)
-   if(!await photo(doc,x,mid,top))missing++
-   const box='Karton '+x.box,w=font(doc,11,20).getTextWidth(box),left=mid-(w+6.5)/2
-   doc.setDrawColor(60).setLineWidth(.35).rect(left,top+33.2,4.4,4.4);doc.text(box,left+6.5,top+36.9)
-   font(doc,10).text(lines,mid,top+42.5,{align:'center',lineHeightFactor:1.2})
+ // Rząd to kilka małych kartonów obok siebie albo cztery rzeczy z jednego dużego.
+ const rows=[]
+ for(const b of boxes){
+  const all=items.filter(x=>x.box===b),name=clean(store.get('box',b)?.name)
+  for(let i=0;i<all.length;i+=4){
+   const part={b,name,first:!i,last:i+4>=all.length,items:all.slice(i,i+4)},w=(all.length>4?4:all.length)*CELL+2*PAD,r=rows.at(-1)
+   part.w=w
+   if(!i&&r&&r.x+w<=198.01){part.x=r.x;r.parts.push(part);r.x+=w+GAP}
+   else{part.x=12;rows.push({parts:[part],x:12+w+GAP})}
   }
-  top+=h;if(top<276&&i+4<n)line(doc,top-1.5)
+ }
+ header();let open=null
+ const frame=(p,from,to)=>doc.setDrawColor(150).setLineWidth(.3).roundedRect(p.x,from,p.w,to-from,2.5,2.5)
+ for(const r of rows){
+  for(const p of r.parts)p.lines=p.items.map(x=>cut(font(doc,10),clean(x.name)||'Bez nazwy',CELL-9,3))
+  const head=r.parts.some(p=>p.name)?13:8.5,body=35+Math.max(...r.parts.flatMap(p=>p.lines.map(l=>l.length)))*4.4
+  let titled=r.parts[0].first
+  if(top+(titled?head:0)+body>END){if(open){frame(open.p,open.from,top);open=null}doc.addPage();header();titled=true}
+  const from=open?open.from:top
+  if(titled){
+   for(const p of r.parts){
+    doc.setFont('helvetica','bold').setFontSize(12).setTextColor(25).text('Karton '+p.b,p.x+PAD+2,top+6)
+    if(!p.first){const w=doc.getTextWidth('Karton '+p.b);font(doc,9,90).text('ciąg dalszy',p.x+PAD+5+w,top+6)}
+    if(p.name)doc.text(cut(font(doc,9,70),p.name,p.w-2*PAD-4,1),p.x+PAD+2,top+10.8)
+   }
+   top+=head
+  }
+  for(const p of r.parts)for(const [j,x] of p.items.entries()){
+   if(progress(++done,n)===false)throw Error('przerwane')
+   const left=p.x+PAD+j*CELL
+   if(!await photo(doc,x,left+CELL/2,top,37,28))missing++
+   doc.setDrawColor(60).setLineWidth(.35).rect(left+2,top+30.4,4.2,4.2)
+   font(doc,10).text(p.lines[j],left+8,top+33.8,{lineHeightFactor:1.2})
+  }
+  top+=body
+  if(r.parts[0].last){for(const p of r.parts)frame(p,from,top);open=null;top+=GAP}
+  else open={p:r.parts[0],from}
   await new Promise(r=>setTimeout(r))
  }
  footer(doc)
