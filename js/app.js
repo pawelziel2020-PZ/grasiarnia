@@ -69,7 +69,7 @@ function card(x){
 const grid=a=>`<div class="grid">${a.slice(0,ui.shown).map(card).join('')}</div>${a.length>ui.shown?`<div class="stack">${btn('more','Pokaż więcej','sec','id="more"')}</div>`:''}`
 function found(){
  let a=store.items()
- if(ui.only&&wide.matches)a=a.filter(x=>!x.out)
+ if(ui.only)a=a.filter(x=>!x.out)
  if(ui.tag)a=a.filter(x=>(x.tags||[]).some(t=>sameTag(t,ui.tag)))
  a=find(a,ui.q,boxName,colorName)
  if(ui.colors.length){
@@ -79,8 +79,8 @@ function found(){
  return a
 }
 function results(){
- const a=found(),what=[ui.only&&wide.matches&&'w kartonach',ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors.map(colorName)].filter(Boolean).join(' + ')
- if(a.length)return `<div class="bar">${wide.matches?seg('only',[['','Wszystkie'],['1','W kartonach']],ui.only?'1':'','Filtr rekwizytów'):''}<span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Wybierz do sesji','link')}</div>`+grid(a)
+ const a=found(),what=[ui.only&&'w kartonach',ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors.map(colorName)].filter(Boolean).join(' + ')
+ if(a.length)return `<div class="bar">${seg('only',[['','Wszystkie'],['1','W kartonach']],ui.only?'1':'','Filtr rekwizytów')}<span>${things(a.length)}${ui.colors.length?' · '+esc(ui.colors.map(colorName).join(', ').toLowerCase()):''}</span>${ui.sel?'':btn('select','Wybierz do sesji','link')}</div>`+grid(a)
  return `<div class="empty"><b>Nic nie pasuje</b>${esc(what)}<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`
 }
 const V={

@@ -143,6 +143,7 @@ nav strong,nav .desk,.facts{display:none}
 /* przełącznik widoku: jeden wybór naraz */
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:auto;background:#e6e2e0;border-radius:14px;padding:3px;margin-bottom:14px}
 .seg button{min-height:44px;padding:0 6px;border-radius:11px;font-size:16px;color:var(--soft)}.seg small{display:none}
+.bar{flex-wrap:wrap}.bar .seg{flex:1 0 100%;grid-auto-columns:1fr;margin:0}
 .seg [aria-pressed=true]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px #0002}
 
 /* ---------- komputer: zdjęcia na białym stole, menu z boku, narzędzia w jednym rzędzie ---------- */
@@ -231,6 +232,7 @@ nav strong,nav .desk,.facts{display:none}
  /* wybieranie rzeczy: tytuł u góry, szukanie pod nim */
  #app:has(#nav button)>main>h2+.find{max-width:600px;margin:0 0 16px}
  main .head>.ic:first-child{margin-left:-10px}
+ .bar .seg{flex:none;grid-auto-columns:auto}
  .seg{width:fit-content;border-radius:10px;background:#eeebe9;margin:0}.seg button{min-height:32px;padding:0 13px;font-size:15px;border-radius:8px}.seg button:hover{color:var(--ink)}.seg small{display:inline;color:var(--soft);font-weight:400;margin-left:3px;font-size:14px}
  .sheet.settings{max-width:700px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px 28px}.cols h3{margin:0 0 6px;padding-left:14px}.cols .sim{margin:4px 0 0;padding-left:14px}.cols .sw{background:none;font-weight:400;min-height:42px;padding:0 14px}.cols .sw i{scale:.8;transform-origin:right}
  .shots:empty,#next:empty,#busy:empty{display:none}

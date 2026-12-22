@@ -66,6 +66,10 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await p.goBack();await pause(150);ok((await text(p,'#view h2')).trim()==='Kartony','Wstecz wraca do kartonów');await p.goBack();await pause(150);ok(await p.locator('#q').count()===1,'Wstecz wraca do Szukaj')
 
  {await pause(460);await tap(p,'Kartony','#nav');const n=await p.locator('#view .card').count();await pause(460);await tap(p,'Puste','.seg');ok(await p.locator('text=Nie ma pustych kartonów').count()===1,'telefon: filtr kartonów');await pause(460);await tap(p,'Wszystkie','.seg');ok(await p.locator('#view .card').count()===n&&await p.evaluate(()=>{const r=document.querySelector('.seg');return r.scrollWidth<=r.clientWidth}),'telefon: filtr mieści się');await shot(p,'37-filtr-kartony')}
+ {await pause(460);await tap(p,'Szukaj','#nav');await pause(460);if(!await p.locator('[data-a^=flip].back').count()){await p.locator('#res .act').first().click();await pause(460)}
+ const n=await p.locator('#res .card').count(),o=await outs();await tap(p,'W kartonach','.seg');ok(o>0&&await p.locator('#res .card').count()===n-o,'telefon: filtr W kartonach',[n,o]);await shot(p,'38-w-kartonach')
+ const w=await p.evaluate(()=>[document.querySelector('.bar .seg').getBoundingClientRect().height,document.querySelector('#view').scrollWidth-document.querySelector('#view').clientWidth]);ok(w[0]>=44&&w[1]<=0,'telefon: filtr wygodny i mieści się',w)
+ await pause(460);await tap(p,'Wszystkie','.seg');ok(await p.locator('#res .card').count()===n,'telefon: znów wszystkie')}
  /* ---- sesja ---- */
  await pause(500);await tap(p,'Sesje','#nav');await shot(p,'06-sesje');await p.locator('#view .link',{hasText:'Powtórz'}).click();ok(/Wielkanoc 2027/.test(await text(p,'#view h2')),'powtórzona sesja 2027')
  await p.locator('#view .item').first().click();await pause(500);ok(/1 z 7/.test(await text(p,'#view')),'odhaczenie');await shot(p,'07-sesja')
