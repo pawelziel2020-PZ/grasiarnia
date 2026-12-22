@@ -50,6 +50,14 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  for(let i=0;i<3;i++){await pause(500);await p.click('#top [data-a=undo]')}ok(await outs()===o0,'trzy razy Cofnij',await outs())
 
  ok(!await p.locator('.toast').count()&&!await p.locator('#say button').count(),'bez paska i Cofnij na dole')
+ /* ---- logo w nagłówku i kropki kolorów ---- */
+ for(const [w,big] of [[430],[390],[360],[320],[390,1],[320,1]]){await p.setViewportSize({width:w,height:800});await p.evaluate(b=>localStorage.setItem('grasiarnia-big',b?'1':'0'),big);await pause(460);await p.click('[data-a="tab:boxes"]');await p.click('[data-a="tab:find"]')
+  for(const undo of [1,0]){const r=await p.evaluate(u=>{const h=document.querySelector('#top'),had=h.className;const b=h.querySelector('.undo');if(!u){h.classList.remove('u');if(b)b.style.display='none'}
+   const k=[...h.querySelectorAll('.logo,strong span,button')].map(e=>e.getBoundingClientRect()).filter(r=>r.width),o={n:k.length,logo:k[0].width,gaps:k.slice(1).map((r,i)=>Math.round(r.left-k[i].right)),end:Math.round(innerWidth-k.at(-1).right),b:!!b};h.className=had;if(b)b.style.display='';return o},undo);ok(r.logo>=28&&r.end>=6&&r.gaps.every(g=>g>=3),`nagłówek ${w}${big?' duże':''}${undo?' z Cofnij':''}`,r)}
+  await shot(p,`naglowek-${w}${big?'-duze':''}`)}
+ await p.setViewportSize({width:390,height:800});await p.evaluate(()=>localStorage.removeItem('grasiarnia-big'));await pause(460);await p.click('[data-a="tab:boxes"]');await p.click('[data-a="tab:find"]')
+ {const n0=await p.locator('#res .card').count(),lay=await p.evaluate(()=>[...document.querySelectorAll('#res .card')].map(e=>{const r=x=>x.getBoundingClientRect(),q=r(e.querySelector('.pic')),t=e.querySelector('.t'),n=r(t).top+parseFloat(getComputedStyle(t).paddingTop);return [...e.querySelectorAll('.tone')].every(b=>{const i=r(b.firstChild);return r(b).width>=36&&i.top>=q.bottom&&i.bottom<=n&&r(b).right<=q.right})}));ok(lay.every(Boolean),'telefon: kropki pod zdjęciem',lay)
+ const t=p.locator('.tone').first(),k=(await t.getAttribute('data-a')).slice(5);await pause(460);await t.click();ok(await p.locator('#res .card').count()<n0&&await p.locator(`.dots [data-a="color:${k}"][aria-pressed=true]`).count()===1,'telefon: kropka filtruje');await shot(p,'42-kropki');await pause(460);await p.locator(`[data-a="tone:${k}"]`).first().click();ok(await p.locator('#res .card').count()===n0,'telefon: drugie stuknięcie zdejmuje filtr');await pause(460)}
  /* ---- wszystkie przyciski rzeczy widoczne ---- */
  for(const [w,h,big] of [[390,800],[360,640],[320,568],[390,800,1],[360,640,1],[740,360],[1366,650]]){
   await p.setViewportSize({width:w,height:h});await p.evaluate(async b=>{localStorage.setItem('grasiarnia-big',b?'1':'0')},big)

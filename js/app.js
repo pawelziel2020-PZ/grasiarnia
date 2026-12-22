@@ -39,6 +39,8 @@ const allColors=()=>[...palette.keys(),...store.colors().map(c=>c.id)]
 const colorName=c=>palette.has(c)?c:store.get('color',c)?.name||''
 const colorHex=c=>palette.get(c)||store.get('color',c)?.hex
 const withColor=c=>store.items().filter(x=>(x.colors||[]).includes(c))
+// Logo: aparat narysowany linią, grubość kreski ustawia style.css zależnie od wielkości.
+const BRAND='<svg class="logo" viewBox="14 0 417 288" aria-hidden="true"><path d="M25 81C33 64 48 52.5 67 52.5H134C151 52.5 160 44 168 30C176 16 185 10 201 10H266C282 10 291 16 298 30C306 45 315 52.5 331 52.5H380C405 52.5 421 68 421 93V268M28 257C36 271 48 279 64 279C98 279 109 245 120 196C131 135 165 72 235.5 72A102 102 0 1 1 138.5 202M235.5 114A59.5 59.5 0 0 1 295 173M78 44C78 36 82 33 89 33H103C110 33 114 36 114 44"/><path class="ink" d="M139 190L134.5 206L143 203Z"/><circle cx="235.5" cy="173.5" r="80"/><circle class="ink" cx="370" cy="89" r="4.5"/></svg><span>grASIArnia</span>'
 const swatch=h=>`<i class="sw1" style="background:${h}"></i>`
 const dots=(act,list,on)=>list.map(c=>{const n=esc(colorName(c));return btn(act+':'+c,`<i style="background:${colorHex(c)}">${I(P.ok,20)}</i>`,'dot',`aria-label="${n}" title="${n}" aria-pressed="${on.includes(c)}"`)}).join('')
 const OWN_MAX=8
@@ -68,8 +70,8 @@ const mosaic=a=>{
 }
 function card(x){
  if(ui.sel){const on=ui.sel.includes(x.id);return btn('pick:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>Karton ${x.box}</small></span><span class="tick">${I(P.ok,22)}</span>`,'card '+(on?'sel':''),`aria-pressed="${on}"`)}
- // Na komputerze kropki kolorów rzeczy działają tak samo jak duże kropki nad listą.
- const tones=ui.tab==='find'&&wide.matches?`<div class="tones">${(x.colors||[]).filter(colorHex).map(c=>{const n=esc(colorName(c));return btn('tone:'+c,`<i style="background:${colorHex(c)}"></i>`,'tone',`aria-label="Filtr koloru: ${n}" title="${n}" aria-pressed="${ui.colors.includes(c)}"`)}).join('')}</div>`:''
+ // Kropki kolorów rzeczy działają tak samo jak duże kropki nad listą.
+ const tones=ui.tab==='find'?`<div class="tones">${(x.colors||[]).filter(colorHex).map(c=>{const n=esc(colorName(c));return btn('tone:'+c,`<i style="background:${colorHex(c)}"></i>`,'tone',`aria-label="Filtr koloru: ${n}" title="${n}" aria-pressed="${ui.colors.includes(c)}"`)}).join('')}</div>`:''
  return `<div class="card${tones&&' toned'}">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}${tones}</div>`
 }
 const grid=a=>`<div class="grid">${a.slice(0,ui.shown).map(card).join('')}</div>${a.length>ui.shown?`<div class="stack">${btn('more','Pokaż więcej','sec','id="more"')}</div>`:''}`
@@ -211,10 +213,10 @@ function draw(top){
  if(ui.target&&!store.get('session',ui.target)){ui.target=null;ui.sel=null}
  const v=$('view'),y=v.scrollTop,focus=document.activeElement?.dataset?.a
  document.body.classList.toggle('big',pref.get('big')==='1')
- $('top').innerHTML='<strong>grASIArnia</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('sheet:set',I(P.gear),'hb','aria-label="Ustawienia"')
+ $('top').innerHTML='<strong>'+BRAND+'</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('sheet:set',I(P.gear),'hb','aria-label="Ustawienia"')
  $('top').className=H.length?'u':'';v.innerHTML=V[ui.tab]()
  const n=outItems().length,t=(k,l,i)=>btn('tab:'+k,I(P[i])+l+(k==='out'&&n?`<i>${n}</i>`:''),'',ui.tab===k?'aria-current="page"':'')
- $('nav').innerHTML='<strong>grASIArnia</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')+btn('add',I(P.plus)+'Dodaj','desk')+btn('sheet:set',I(P.gear)+'Ustawienia','desk')
+ $('nav').innerHTML='<strong>'+BRAND+'</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')+btn('add',I(P.plus)+'Dodaj','desk')+btn('sheet:set',I(P.gear)+'Ustawienia','desk')
  let f=''
  if(ui.sel)f=btn('cancel','Anuluj','sec')+btn('addsel',ui.target?'Gotowe ('+ui.sel.length+')':'Dodaj do sesji ('+ui.sel.length+')','main',ui.sel.length||ui.target?'':'disabled')
  else if(ui.tab==='ses'&&ui.ses&&listItems(cur()).some(x=>x.out))f=btn('back','Po sesji: odłóż wszystko',listItems(cur()).every(x=>x.out)?'main':'sec" style="flex:1')
@@ -703,7 +705,7 @@ addEventListener('submit',async e=>{
 function gate(forgot,mail=''){
  signed=null;for(const i of ['top','net','foot','nav','over'])$(i).innerHTML='';$('net').className=$('foot').className='';$('app').inert=false;$('nav').style.display='none';$('top').style.display='none';camera.stop()
  $('view').innerHTML=forgot?`<form class="login" id="forgot"><h2>Nowe hasło</h2><p>Wpisz swój e-mail. Wyślemy link do ustawienia nowego hasła.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><p class="err" id="err" role="alert"></p><button class="main">Wyślij link</button><div class="stack"><button type="button" class="sec" id="swap">Wróć</button></div></form>`
- :`<form class="login" id="login"><h1>grASIArnia</h1><p>Zaloguj się. Wystarczy raz na tym urządzeniu.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><label class="f">Hasło<input id="pw" type="password" required autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="main">Zaloguj się</button><div class="stack"><button type="button" class="link" style="text-align:center" id="swap">Nie pamiętam hasła</button></div></form>`
+ :`<form class="login" id="login"><h1>${BRAND}</h1><p>Zaloguj się. Wystarczy raz na tym urządzeniu.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><label class="f">Hasło<input id="pw" type="password" required autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="main">Zaloguj się</button><div class="stack"><button type="button" class="link" style="text-align:center" id="swap">Nie pamiętam hasła</button></div></form>`
  $('swap').onclick=()=>gate(!forgot,$('em').value)
 }
 async function enter(id){
