@@ -1,0 +1,19 @@
+name: Podtrzymanie bazy
+# Darmowa baza usypia po tygodniu bez ruchu. To krótkie zapytanie nie odczytuje żadnych danych.
+on:
+  schedule: [{cron: '17 5 * * 1,4'}]
+  workflow_dispatch:
+permissions:
+  actions: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Zapytanie do bazy
+        run: >
+          curl --fail --silent --show-error --retry 4 --retry-all-errors -X POST
+          'https://eizbilrcbjoswxfnngpt.supabase.co/rest/v1/rpc/grasiarnia_ping'
+          -H 'apikey: sb_publishable_FCpaIIV7Pix8ppS3vy72eA_7Cm0t7Ob' -H 'Content-Type: application/json' -d '{}'
+      - name: Harmonogram nie wygasa po 60 dniach
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/podtrzymanie.yml/enable"

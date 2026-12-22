@@ -1,0 +1,6 @@
+MediaPipe Tasks Vision 0.10.21 (Google), Apache License 2.0
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.21
+Unmodified vision_bundle.mjs and both pairs of WASM loader and binary files.
+MobileNet V3 Small Image Embedder, float32, version 1 (Google)
+https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite
+Model file renamed model.tflite. See LICENSE.txt.

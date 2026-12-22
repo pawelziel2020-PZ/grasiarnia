@@ -1,0 +1,530 @@
+// Ekrany i działania. Układ: Szukaj, Kartony, Skanuj, Sesje, Wyjęte.
+import {VERSION,SUPABASE_URL,SUPABASE_KEY} from './config.js'
+import * as store from './store.js'
+import * as camera from './camera.js'
+import * as ai from './ai.js'
+import {find,fold} from './search.js'
+import {palette} from './colors.js'
+import {decode,prepare} from './image.js'
+
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+const I=(p,s=26)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`
+const P={find:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21',box:'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9',scan:'M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10',cal:'M4 6h16v15H4zM4 11h16M8 3v5M16 3v5',out:'M4 11v9h16v-9M12 15V3M7.5 7.5 12 3l4.5 4.5',plus:'M12 5v14M5 12h14',back:'M15 5l-7 7 7 7',x:'M6 6l12 12M18 6 6 18',ok:'M5 12.5l4.5 4.5L19 7.5',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M9 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5',dots:'M5 12h.01M12 12h.01M19 12h.01',cam:'M4 7h3l2-3h6l2 3h3v13H4zM12 9.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8',pics:'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15.500 8h.01'}
+
+const client=self.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'grasiarnia-auth'}})
+const things=n=>n+' '+(n===1?'rzecz':'rzeczy')
+const label=x=>x.name||'Bez nazwy'
+const boxName=b=>store.get('box',b)?.name||''
+const boxFull=b=>'Karton '+b+(boxName(b)?' · '+boxName(b):'')
+const uid=()=>crypto.randomUUID()
+const pref={get:k=>{try{return localStorage.getItem('grasiarnia-'+k)}catch{return null}},set:(k,v)=>{try{v===null?localStorage.removeItem('grasiarnia-'+k):localStorage.setItem('grasiarnia-'+k,v)}catch{}}}
+const fresh=()=>({tab:'find',q:'',tag:'',colors:[],sel:null,target:null,box:null,ses:null,sheet:null,id:null,shown:60})
+let ui=fresh(),H=[],signed=null,draft=[],timer,shownSheet=null
+
+/* ---------- cegiełki ---------- */
+const btn=(a,html,cls='',x='')=>`<button type="button" data-a="${esc(a)}" class="${cls}" ${x}>${html}</button>`
+const pic=x=>{const u=store.cachedUrl(x.photo);return `<span class="pic"><img alt="${esc(label(x))}" ${u?`src="${u}"`:`data-p="${esc(x.photo)}"`}></span>`}
+const title=(t,back,extra='')=>`<div class="head">${back?btn(back,I(P.back),'ic','aria-label="Wróć"'):''}<h2>${esc(t)}</h2>${extra}</div>`
+const close=btn('close',I(P.x),'ic','aria-label="Zamknij"')
+const pop=(name,h)=>`<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(name)}">${title(name,'',close)}${h}</div></div>`
+const field=(l,v='',x='')=>`<label class="f">${l}<input id="nm" autocomplete="off" value="${esc(v)}" ${x}></label>`
+const dots=(act,list,on)=>list.map(c=>btn(act+':'+c,`<i style="background:${palette.get(c)}">${I(P.ok,20)}</i>`,'dot',`aria-label="${c}" title="${c}" aria-pressed="${on.includes(c)}"`)).join('')
+const group=a=>[...new Set(a.map(x=>x.box))].sort().map(b=>[b,a.filter(x=>x.box===b)])
+const listItems=s=>(s?.items||[]).map(i=>store.get('item',i)).filter(x=>x&&!x.deleted)
+const cur=()=>store.get('session',ui.ses)
+const outItems=()=>store.items().filter(x=>x.out)
+function allTags(){
+ const n=new Map();for(const x of store.items())for(const t of x.tags||[]){const k=fold(t),v=n.get(k)||{t,n:0};v.n++;n.set(k,v)}
+ return [...n.values()].sort((a,b)=>b.n-a.n).map(v=>v.t)
+}
+const sameTag=(a,b)=>fold(a)===fold(b)
+const tidyTag=t=>{t=t.replace(/[,;]/g,' ').replace(/\s+/g,' ').trim().slice(0,40);return allTags().find(k=>sameTag(k,t))||t}
+function toggle(a,v,same=Object.is){return a.some(x=>same(x,v))?a.filter(x=>!same(x,v)):[...a,v]}
+
+/* ---------- widoki ---------- */
+function card(x){
+ if(ui.sel){const on=ui.sel.includes(x.id);return btn('pick:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>Karton ${x.box}</small></span><span class="tick">${I(P.ok,22)}</span>`,'card '+(on?'sel':''),`aria-pressed="${on}"`)}
+ return `<div class="card">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(label(x))}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}</div>`
+}
+const grid=a=>`<div class="grid">${a.slice(0,ui.shown).map(card).join('')}</div>${a.length>ui.shown?`<div class="stack">${btn('more','Pokaż więcej','sec','id="more"')}</div>`:''}`
+function found(){
+ let a=store.items()
+ if(ui.tag)a=a.filter(x=>(x.tags||[]).some(t=>sameTag(t,ui.tag)))
+ a=find(a,ui.q,boxName)
+ if(ui.colors.length){
+  const hits=x=>ui.colors.filter(c=>(x.colors||[]).includes(c)).length,first=x=>ui.colors.includes(x.colors?.[0])?1:0
+  a=a.filter(hits);if(!ui.q)a.sort((x,y)=>hits(y)-hits(x)||first(y)-first(x))
+ }
+ return a
+}
+function results(){
+ const a=found(),what=[ui.q&&'„'+ui.q+'”',ui.tag,...ui.colors].filter(Boolean).join(' + ')
+ if(a.length)return `<div class="bar"><span>${things(a.length)}${ui.colors.length?' · '+ui.colors.join(', ').toLowerCase():''}</span>${ui.sel?'':btn('select','Zaznacz kilka','link')}</div>`+grid(a)
+ return `<div class="empty"><b>Nic nie pasuje</b>${esc(what)}<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`
+}
+const V={
+find(){
+ const all=store.items()
+ if(!all.length)return !store.status.ready?`<div class="empty"><b>Wczytuję Twoje rzeczy…</b></div>`:`<div class="empty"><b>Tu będą Twoje rekwizyty</b>Zacznij od przeniesienia rzeczy ze starej aplikacji albo dodaj pierwsze zdjęcia.<div class="stack">${btn('oldapp','Przenieś ze starej aplikacji','main')}${btn('add','Dodaj zdjęcia','sec')}</div></div>`
+ const used=new Set(all.flatMap(x=>x.colors||[])),tags=allTags().slice(0,14),none=all.filter(x=>!x.name).length
+ return `${ui.sel?`<h2>${ui.target?'Co zabierasz?':'Stuknij zdjęcia'}</h2>`:''}<div class="find">${I(P.find)}<input id="q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Czego szukasz?" aria-label="Czego szukasz?" value="${esc(ui.q)}">${btn('clearq',I(P.x),'hb','aria-label="Wyczyść" id="cl"'+(ui.q?'':' hidden'))}</div>
+ <div class="dots row" style="margin-top:10px" role="group" aria-label="Kolory">${dots('color',[...palette.keys()].filter(c=>used.has(c)||ui.colors.includes(c)),ui.colors)}</div>
+ ${tags.length?`<div class="chips row" style="margin-top:0">${['',...tags].map(t=>btn('tag:'+t,esc(t||'Wszystko'),'chip',`aria-pressed="${t?sameTag(ui.tag,t):!ui.tag}"`)).join('')}</div>`:''}
+ ${none&&!ui.sel?btn('nameless',`<span>Bez nazwy: ${things(none)}</span>Nazwij`,'notice'):''}<div id="res">${results()}</div>`
+},
+boxes(){
+ const all=store.items()
+ if(ui.box){
+  const a=all.filter(x=>x.box===ui.box),inn=a.filter(x=>!x.out).length
+  return title(boxFull(ui.box),'box:',btn('menu',I(P.dots),'ic','aria-label="Więcej o kartonie"'))+(a.length?`<div class="bar"><span>${things(a.length)}${inn<a.length?', wyjęte: '+(a.length-inn):''}</span>${btn('boxall',inn?'Wyjmij wszystkie':'Odłóż wszystkie','link')}</div>`+grid(a):`<div class="empty"><b>Karton jest pusty</b><div class="stack">${btn('add','Dodaj zdjęcia','main')}</div></div>`)
+ }
+ const b=store.boxes()
+ return `<h2>Kartony</h2>${b.length?`<div class="grid">${b.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,`<span class="mos">${a.slice(0,4).map(pic).join('')}</span><span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
+},
+ses(){
+ const s=cur()
+ if(s){
+  const a=listItems(s),o=a.filter(x=>x.out).length
+  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}</h3>${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(label(x))}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${!!x.out}"`)).join('')}`).join('')}<div class="stack">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
+ }
+ const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
+ const line=(s,note)=>{const a=listItems(s);return btn('ses:'+s.id,(a[0]?pic(a[0]):'<span class="pic"></span>')+`<span><b>${esc(s.name)}</b>${note(a)}</span>`,'ses')}
+ return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${now.length?'<h3>Teraz</h3>'+now.map(s=>line(s,a=>a.length?'Zabrane '+a.filter(x=>x.out).length+' z '+a.length:'Lista jest pusta')).join(''):''}${old.length?'<h3>Poprzednie</h3>'+old.map(s=>line(s,a=>things(a.length))+btn('repeat:'+s.id,'Powtórz: '+esc(s.name),'link" style="margin:-4px 0 14px 8px')).join(''):''}`
+},
+out(){
+ const a=outItems()
+ return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${group(a).map(([b,l])=>`<h3>Wraca do: ${esc(boxFull(b))}</h3>${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
+}}
+
+/* ---------- okna ---------- */
+const boxTiles=(act,skip)=>`<div class="boxes">${store.boxes().filter(b=>b.id!==skip).map(b=>btn(act+':'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx')).join('')}${freeBox()?btn(act+':new','Nowy<small>numer '+freeBox()+'</small>','bx'):''}</div>`
+function freeBox(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!store.get('box',n))return n}}
+const W={
+item(){const x=store.get('item',ui.id);return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><p class="where">${x.out?'Teraz wyjęte. Wraca do: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('sheet:move',x.out?'Odłóż do innego kartonu':'Przenieś do innego kartonu','sec')}${btn('edit','Edytuj','sec')}</div>`)},
+edit(){const x=store.get('item',ui.id),e=ui.edit,tags=[...e.tags,...allTags().filter(t=>!e.tags.some(k=>sameTag(k,t)))].slice(0,Math.max(16,e.tags.length));return pop('Edytuj',`<div class="rev" style="padding:0;background:none">${pic(x)}<div>${btn('onephoto','Zmień zdjęcie','sec')}</div></div>${field('Nazwa',e.name,'maxlength="90"')}${btn('hint','Podpowiedz nazwę','link')}<h3>Kolor</h3><div class="dots wrap">${dots('ecolor',[...palette.keys()],e.colors)}</div><h3>Okazja i rodzaj</h3><div class="chips">${tags.map(t=>btn('etag:'+t,esc(t),'chip',`aria-pressed="${e.tags.includes(t)}"`)).join('')}</div><label class="f">Własne słowo<input id="tg" autocomplete="off" maxlength="40" placeholder="np. Komunia"></label><div class="stack">${btn('del','Usuń tę rzecz','link')}</div><div class="stick">${btn('save','Zapisz','main')}</div>`)},
+move:()=>pop('Do którego kartonu?',boxTiles('moveto',store.get('item',ui.id).box)),
+choose:()=>pop('Do której sesji?',`<div class="stack" style="margin:0">${store.sessions().filter(s=>!s.done).map(s=>btn('into:'+s.id,esc(s.name),'sec')).join('')}${btn('sheet:newses','Nowa sesja','main')}</div>`),
+newses(){const y=new Date().getFullYear(),m=new Date().getMonth(),n=[['Wielkanoc '+(m>4?y+1:y)],['Komunie '+(m>5?y+1:y)],['Boże Narodzenie '+y],['Noworodki']];return pop('Nowa sesja',`${field('Jak ją nazwać?','','maxlength="60" placeholder="np. Wielkanoc"')}<div class="chips">${n.map(t=>btn('name:'+t,t,'chip')).join('')}</div><div class="stack">${btn('makeses',ui.sel?.length?'Utwórz i dodaj ('+ui.sel.length+')':'Dalej: wybierz rzeczy','main')}</div>`)},
+sesmenu:()=>pop(cur().name,`<div class="stack" style="margin:0">${btn('sheet:sesname','Zmień nazwę','sec')}${btn('repeat:'+ui.ses,'Powtórz tę sesję','sec')}${cur().done?btn('sesdone:','Przywróć do bieżących','sec'):btn('sesdone:1','Zakończ sesję','sec')}${btn('delses','Usuń sesję','link')}</div>`),
+sesname:()=>pop('Nazwa sesji',`${field('Nazwa',cur().name,'maxlength="60"')}<div class="stack">${btn('saveses','Zapisz','main')}</div>`),
+back(){const a=backList();return pop('Co wraca gdzie',group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}: ${things(l.length)}</h3><div class="shots" style="margin:0">${l.map(pic).join('')}</div>`).join('')+`<div class="stack">${btn('backok','Gotowe, odłożone','main')}</div>`)},
+add:()=>pop(ui.addBox?'Dodaj do kartonu '+ui.addBox:'Dodaj rzeczy',`<div class="two">${btn('shoot',I(P.cam,38)+'Aparat')}${btn('gallery',I(P.pics,38)+'Z galerii')}</div><p id="busy" class="sim"></p><div class="shots" id="strip"></div><div class="stack" id="next"></div>`),
+shoot:()=>pop('Zrób zdjęcia',`<div class="cam" id="cam"><video playsinline muted></video><p id="camsay">Włączam aparat…</p></div><div class="shots" id="strip"></div><div class="stack">${btn('snap','Zrób zdjęcie','main')}<div id="next"></div></div>`),
+pack:()=>pop('Do którego kartonu?',boxTiles('pack')),
+review(){const tags=allTags().slice(0,8);return pop(draft.length===1?'Sprawdź nazwę':'Sprawdź nazwy',`<div id="revs">${draft.map(rev).join('')}</div>${draft.length>1&&tags.length?`<h3>Dodaj do wszystkich</h3><div class="chips">${tags.map(t=>btn('alltag:'+t,esc(t),'chip',`aria-pressed="${draft.every(d=>d.tags.includes(t))}"`)).join('')}</div>`:''}<div class="stick">${btn('finish',ui.naming?'Zapisz':'Gotowe, dodaj ('+draft.length+')','main')}</div>`)},
+scan:()=>pop('Skanuj',`<div class="cam" id="cam"><video playsinline muted></video><div class="aim"></div><p id="camsay">Włączam aparat…</p></div><p class="where" style="margin:14px 0 0">Kod kartonu otworzy się sam. Rekwizyt ustaw w ramce i stuknij przycisk.</p><div class="stack">${btn('guess','Rozpoznaj rekwizyt','main')}</div>`),
+guess:()=>pop('Rozpoznaję…',`<p class="where" id="busy">Porównuję zdjęcia.</p><div class="prog"><i id="bar" style="width:4%"></i></div><div class="stack">${btn('scan','Anuluj','sec')}</div>`),
+options(){const a=ui.options.map(i=>store.get('item',i)).filter(Boolean);return pop(a.length?'Czy to któraś z tych rzeczy?':'Nie rozpoznaję tej rzeczy',a.map(x=>btn('item:'+x.id,pic(x)+`<span class="n">${esc(label(x))}<small style="display:block;font-weight:400">${esc(boxFull(x.box))}</small></span>`,'item')).join('')+`<div class="stack">${ui.pool==='out'?btn('guessall','Szukaj we wszystkich rzeczach',a.length?'sec':'main'):''}${btn('scan','Spróbuj jeszcze raz',a.length||ui.pool==='out'?'sec':'main')}${btn('tab:find','Poszukam po nazwie','sec')}</div>`)},
+nobox:()=>pop('Karton '+ui.newBox,`<p class="where">Tego kartonu nie ma jeszcze w aplikacji.</p><div class="stack">${btn('makebox:'+ui.newBox,'Dodaj karton '+ui.newBox,'main')}${btn('scan','Skanuj dalej','sec')}</div>`),
+menu:()=>pop(boxFull(ui.box),`<div class="stack" style="margin:0">${btn('add','Dodaj zdjęcia','sec')}${btn('sheet:boxname','Zmień opis','sec')}${btn('print:'+ui.box,'Drukuj etykietę lub listę','sec')}${store.items().some(x=>x.box===ui.box)?'':btn('delbox','Usuń pusty karton','link')}</div>`),
+boxname:()=>pop('Opis kartonu '+ui.box,`${field('Co jest w środku?',boxName(ui.box),'maxlength="40"')}<div class="stack">${btn('savebox','Zapisz','main')}</div>`),
+print(){const n=ui.print.length,all=store.boxes();return pop('Drukuj',`${all.length>1?`<div class="bar"><span>Wybrane kartony: ${n} z ${all.length}</span>${btn('printall',n===all.length?'Odznacz':'Wszystkie','link')}</div><div class="boxes">${all.map(b=>btn('printbox:'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx',`aria-pressed="${ui.print.includes(b.id)}"`)).join('')}</div>`:''}<div class="stack">${btn('pdf:labels','Etykiety z kodem QR (PDF)','main',n?'':'disabled')}${btn('pdf:contents','Lista zawartości ze zdjęciami (PDF)','main',n?'':'disabled')}</div>`)},
+wait:()=>pop(ui.wait,`<p class="where" id="busy">Przygotowuję…</p><div class="prog"><i id="bar" style="width:4%"></i></div>`),
+file(){const f=ui.file;return pop('Gotowe',`<p class="where">${esc(f.note||f.name)}</p><a class="main" style="display:grid;place-items:center;text-decoration:none" href="${f.url}" download="${esc(f.name)}">Zapisz plik</a><div class="stack">${navigator.canShare?.({files:[f.file]})?btn('share','Udostępnij lub drukuj','sec'):f.file.type==='application/pdf'?`<a class="sec" style="display:grid;place-items:center;text-decoration:none" target="_blank" href="${f.url}">Otwórz i drukuj</a>`:''}</div>`)},
+set:()=>pop('Ustawienia',`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${pref.get('big')==='1'}">Większe litery<i></i></button><div class="stack">${btn('print:','Drukuj etykiety i listy','sec')}${btn('backup','Zapisz kopię zapasową','sec')}${btn('sheet:trash','Kosz ('+store.trash().length+')','sec')}${btn('sheet:pass','Zmień hasło','sec')}${btn('logout','Wyloguj','sec')}</div><details><summary>Więcej</summary><div class="stack" style="margin:0">${btn('zips','Wczytaj kopię zapasową','sec')}${btn('oldapp','Przenieś rzeczy ze starej aplikacji','sec')}</div><p class="sim">Wersja ${VERSION}. <span id="space"></span></p></details>`),
+trash(){const a=store.trash();return pop('Kosz',a.length?a.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('restore:'+x.id,'Przywróć','link')}</div>`).join('')+`<div class="stack">${btn('sheet:purge','Opróżnij kosz','link')}</div>`:'<div class="empty"><b>Kosz jest pusty</b></div>')},
+purge:()=>pop('Usunąć na zawsze?',`<p class="where">Tych zdjęć nie da się potem odzyskać: ${store.trash().length}.</p><div class="stack">${btn('sheet:trash','Nie, zostaw','main')}${btn('purgeok','Tak, usuń na zawsze','sec')}</div>`),
+pass:()=>pop('Nowe hasło',`<form id="passform"><label class="f">Wpisz nowe hasło<input id="pw" type="password" minlength="8" required autocomplete="new-password"></label><p class="err" id="err"></p><div class="stack"><button class="main">Zapisz hasło</button></div></form>`),
+bye:()=>pop('Nie wszystko jest wysłane',`<p class="where">Część zmian jest tylko w tym telefonie. Połącz się z internetem i poczekaj chwilę.</p><div class="stack">${btn('close','Zostań','main')}${btn('logoutok','Wyloguj mimo to','sec')}</div>`)
+}
+const rev=(d,i)=>`<div class="rev" data-i="${i}">${pic(d)}<div><input data-rev="${i}" aria-label="Nazwa" maxlength="90" autocomplete="off" placeholder="Nazwa" value="${esc(d.name)}"><small>${d.wait?'Rozpoznaję…':d.name?'':'Wpisz nazwę albo zostaw na później.'}</small></div>${d.tags.length?`<div class="chips">${d.tags.map(t=>btn('dtag:'+i+':'+t,esc(t)+' ×','chip',`aria-label="Usuń słowo ${esc(t)}"`)).join('')}</div>`:''}</div>`
+const backList=()=>ui.tab==='ses'&&ui.ses?listItems(cur()).filter(x=>x.out):outItems()
+
+/* ---------- rysowanie ---------- */
+const seen=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){seen.unobserve(e.target);if(e.target.id==='more')A.more();else paint(e.target)}},{rootMargin:'400px'})
+async function paint(im){
+ const id=im.dataset.p
+ try{const u=await store.photoUrl(id);if(im.dataset.p===id){im.src=u;delete im.dataset.p}}catch{}
+}
+function pictures(root){
+ for(const im of root.querySelectorAll('img[data-p]'))seen.observe(im)
+ const m=root.querySelector('#more');if(m)seen.observe(m)
+ const f=root.querySelector('img[data-full]')
+ if(f){
+  const id=f.dataset.full,u=store.cachedUrl(id);if(u)f.src=u;else store.photoUrl(id).then(v=>{if(!f.src)f.src=v}).catch(()=>{})
+  store.photo(id,'full').then(b=>{const v=URL.createObjectURL(b);f.onload=()=>URL.revokeObjectURL(v);f.src=v}).catch(()=>{})
+ }
+}
+function draw(top){
+ if(!signed)return
+ if(ui.tab==='boxes'&&ui.box&&!store.get('box',ui.box))ui.box=null
+ if(ui.ses&&!cur())ui.ses=null
+ if(ui.target&&!store.get('session',ui.target)){ui.target=null;ui.sel=null}
+ const v=$('view'),y=v.scrollTop,focus=document.activeElement?.dataset?.a
+ document.body.classList.toggle('big',pref.get('big')==='1')
+ $('top').innerHTML='<strong>grASIArnia</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('sheet:set',I(P.gear),'hb','aria-label="Ustawienia"')
+ $('top').className=H.length?'u':'';v.innerHTML=V[ui.tab]()
+ const n=outItems().length,t=(k,l,i)=>btn('tab:'+k,I(P[i])+l+(k==='out'&&n?`<i>${n}</i>`:''),'',ui.tab===k?'aria-current="page"':'')
+ $('nav').innerHTML=t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')
+ let f=''
+ if(ui.sel)f=btn('cancel','Anuluj','sec')+btn('addsel',ui.target?'Gotowe ('+ui.sel.length+')':'Dodaj do sesji ('+ui.sel.length+')','main',ui.sel.length||ui.target?'':'disabled')
+ else if(ui.tab==='ses'&&ui.ses&&listItems(cur()).some(x=>x.out))f=btn('back','Po sesji: odłóż wszystko',listItems(cur()).every(x=>x.out)?'main':'sec" style="flex:1')
+ $('foot').className=f?'foot':'';$('foot').innerHTML=f;$('nav').style.display=ui.sel?'none':''
+ v.scrollTop=top?0:y;pictures(v);net()
+ if(focus&&document.activeElement===document.body)document.querySelector(`#app [data-a="${CSS.escape(focus)}"]`)?.focus({preventScroll:true})
+ sheet();route()
+}
+function sheet(){
+ const s=ui.sheet,same=s===shownSheet,box=$('over').querySelector('.sheet'),y=same&&box?box.scrollTop:0
+ if(!same||!['scan','shoot'].includes(s))camera.stop()
+ $('over').innerHTML=s?W[s]():'';$('app').inert=!!s
+ if(s){
+  if(!same)hush()
+  const n=$('over').querySelector('.sheet');n.scrollTop=y;pictures(n)
+  if(!same)n.querySelector('.ic').focus({preventScroll:true})
+  After[s]?.()
+ }
+ shownSheet=s
+}
+function open(s){ui.sheet=s;sheet();route()}
+function hush(){clearTimeout(timer);$('say').innerHTML=''}
+function say(t,un){hush();$('say').innerHTML=`<div class="toast"><span>${esc(t)}</span>${un?btn('undo','Cofnij'):''}</div>`;timer=setTimeout(hush,un?8000:4000)}
+let slow
+function net(){
+ const s=store.status,n=$('net');let t='',c='net'
+ if(s.broken){t='Telefon nie zapisuje zmian. Zwolnij miejsce w pamięci telefonu.';c='net bad'}
+ else if(!s.online)t='Bez internetu. Możesz normalnie pracować, wyślę później.'
+ else if(s.state==='error'&&s.pending)t='Słaby internet. Zmiany są zapisane w telefonie, wyślę je później.'
+ n.className=t?c:'';if(n.textContent!==t)n.textContent=t
+}
+let down=false,late=false
+addEventListener('pointerdown',()=>{down=true},true)
+for(const e of ['pointerup','pointercancel'])addEventListener(e,()=>{down=false;if(late)setTimeout(remote,60)},true)
+function remote(){
+ // Zmiany z drugiego urządzenia nie przerywają pisania ani stuknięcia.
+ if(!signed)return
+ if(down||ui.sheet){late=true;return}
+ late=false
+ if(document.activeElement?.id==='q'){$('res').innerHTML=results();pictures($('res'));return}
+ draw()
+}
+store.onChange(w=>{if(w==='local')return;if(w==='status'||w==='error')return signed&&net();remote()})
+
+/* ---------- przycisk Wstecz w telefonie ---------- */
+let depth=0,skipping=false
+const wanted=()=>(ui.tab!=='find')+!!((ui.tab==='boxes'&&ui.box)||(ui.tab==='ses'&&ui.ses))+!!ui.sel+!!ui.sheet
+function route(){
+ if(skipping)return
+ const w=wanted()
+ while(depth<w)history.pushState({d:++depth},'')
+ if(depth>w){skipping=true;const by=w-depth;depth=w;history.go(by)}
+}
+addEventListener('popstate',()=>{
+ if(skipping){skipping=false;route();return}
+ if(!signed||!depth)return
+ depth--
+ if(ui.sheet)A.close();else if(ui.sel)A.cancel();else if(ui.box&&ui.tab==='boxes')A.box('');else if(ui.ses&&ui.tab==='ses')A.ses('');else if(ui.tab!=='find')A.tab('find')
+})
+
+/* ---------- działania ---------- */
+function act(changes,msg){
+ const r=store.change(changes)
+ if(r){H.push(r.back);if(H.length>40)H.shift()}
+ ui.sheet=null;draw();if(msg)say(msg,!!r)
+ return r
+}
+const setItems=(list,set)=>list.map(x=>({kind:'item',id:x.id,set}))
+const putBack=list=>setItems(list,{out:false})
+const newBoxChange=b=>store.get('box',b)?[]:[{kind:'box',id:b,set:{name:''}}]
+const showBox=b=>{ui.tab='boxes';ui.box=b;ui.sel=null;ui.target=null;ui.shown=60}
+const A={
+tab(k){const f=fresh();ui={...f,tab:k,q:ui.q,tag:ui.tag,colors:ui.colors};if(k==='find'&&ui.sheet!==undefined)ui.sheet=null;draw(true)},
+clear(){ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
+clearq(){ui.q='';ui.shown=60;draw(true);$('q')?.focus()},
+tag(t){ui.tag=sameTag(ui.tag,t)?'':t;ui.shown=60;bars()},
+color(c){ui.colors=toggle(ui.colors,c);ui.shown=60;bars()},
+more(){ui.shown+=60;draw()},
+select(){ui.sel=[];ui.target=null;draw()},
+cancel(){const t=ui.target;ui.sel=null;ui.target=null;if(t){ui.tab='ses';ui.ses=t}draw(true)},
+pick(i){ui.sel=toggle(ui.sel,i);draw()},
+addsel(){if(!ui.target)return open('choose');const s=store.get('session',ui.target),keep=(s.items||[]).filter(i=>ui.sel.includes(i));into(s.id,[...ui.sel.filter(i=>!keep.includes(i)),...keep],'Lista zapisana: '+things(ui.sel.length))},
+into(id){const s=store.get('session',id),n=ui.sel.filter(i=>!s.items?.includes(i));into(id,[...n,...(s.items||[])],'Dodano do sesji: '+things(n.length))},
+one(i){ui.sel=[i];ui.single=true;open(store.sessions().some(s=>!s.done)?'choose':'newses')},
+item(i){ui.id=i;open('item')},
+sheet(s){open(s)},
+edit(){const x=store.get('item',ui.id);ui.edit={name:x.name||'',tags:[...(x.tags||[])],colors:[...(x.colors||[])]};open('edit')},
+keepName(){if($('nm')&&ui.edit)ui.edit.name=$('nm').value},
+etag(t){A.keepName();const own=$('tg').value;ui.edit.tags=toggle(ui.edit.tags,t,sameTag);sheet();$('tg').value=own},
+ecolor(c){A.keepName();const own=$('tg').value;ui.edit.colors=ui.edit.colors.includes(c)?ui.edit.colors.filter(k=>k!==c):[...ui.edit.colors,c].slice(-3);sheet();$('tg').value=own},
+async hint(){
+ const id=ui.id,b=$('over').querySelector('[data-a=hint]');b.textContent='Rozpoznaję…';b.disabled=true
+ const r=await ai.suggest(await store.photo(store.get('item',id).photo,'full').catch(()=>null),allTags())
+ if(ui.sheet!=='edit'||ui.id!==id)return
+ if(!r){b.disabled=false;b.textContent='Podpowiedz nazwę';return say('Teraz nie mogę podpowiedzieć. Wpisz nazwę ręcznie.')}
+ A.keepName();const own=$('tg').value;ui.edit.name=r.name;for(const t of r.tags.map(tidyTag))if(!ui.edit.tags.some(k=>sameTag(k,t)))ui.edit.tags.push(t);sheet();$('tg').value=own
+},
+save(){A.keepName();const own=tidyTag($('tg').value),e=ui.edit;if(own&&!e.tags.some(t=>sameTag(t,own)))e.tags.push(own);act([{kind:'item',id:ui.id,set:{name:e.name.trim(),tags:e.tags,colors:e.colors}}],'Zapisane')},
+onephoto(){$('one').value='';$('one').click()},
+del(){act([{kind:'item',id:ui.id,set:{deleted:true,out:false}}],'Przeniesione do kosza')},
+restore(i){const x=store.get('item',i);act([{kind:'item',id:i,set:{deleted:false}},...newBoxChange(x.box)],'Przywrócone do kartonu '+x.box)},
+async purgeok(){const a=store.trash();ui.sheet=null;await store.purge(a);H=[];draw();say('Kosz opróżniony')},
+moveto(b){if(b==='new')b=freeBox();const x=store.get('item',ui.id);act([...newBoxChange(b),{kind:'item',id:x.id,set:{box:b,out:false}}],(x.out?'Odłożone do kartonu ':'Przeniesione do kartonu ')+b)},
+flip(i){const x=store.get('item',i);if(x)act([{kind:'item',id:i,set:{out:!x.out}}],x.out?'Odłożone do kartonu '+x.box:'Wyjęte z kartonu '+x.box)},
+box(b){ui.tab='boxes';ui.box=b||null;ui.sheet=null;ui.sel=null;ui.shown=60;draw(true)},
+menu(){open('menu')},
+savebox(){act([{kind:'box',id:ui.box,set:{name:$('nm').value.trim()}}],'Zapisane')},
+newbox(){A.makebox(freeBox())},
+makebox(b){if(!b)return say('Są już wszystkie kartony od 01 do 99.');showBox(b);act(newBoxChange(b),'Dodano karton '+b);open('boxname');$('nm').focus()},
+delbox(){const b=ui.box;ui.box=null;act([{kind:'box',id:b,set:{gone:true}}],'Usunięto karton '+b)},
+boxall(){const a=store.items().filter(x=>x.box===ui.box),o=a.some(x=>!x.out);act(setItems(a.filter(x=>!!x.out!==o),{out:o}),(o?'Wyjęte: ':'Odłożone: ')+things(a.filter(x=>!!x.out!==o).length))},
+ses(i){ui.tab='ses';ui.ses=i||null;ui.sheet=null;ui.sel=null;draw(true)},
+newses(){ui.sel=null;open('newses')},
+sesmenu(){open('sesmenu')},
+name(t){$('nm').value=t},
+makeses(){
+ const v=$('nm').value.trim();if(!v){$('nm').focus();return say('Wpisz nazwę albo wybierz jedną z podpowiedzi.')}
+ let s=store.sessions().find(z=>!z.done&&fold(z.name)===fold(v)),id=s?.id||uid()
+ const sel=ui.sel||[],items=[...sel,...(s?.items||[]).filter(i=>!sel.includes(i))];ui.single=false;ui.sel=null
+ if(!s||sel.length)act([{kind:'session',id,set:{name:s?.name||v,items,done:false,at:s?.at||Date.now()}}],sel.length?'Dodano do sesji: '+things(sel.length):'')
+ ui.sheet=null;ui.ses=id;ui.tab='ses';if(sel.length)draw(true);else A.change()
+},
+change(){const s=cur();ui.target=s.id;ui.sel=listItems(s).map(x=>x.id);ui.tab='find';ui.sheet=null;ui.q='';ui.tag='';ui.colors=[];ui.shown=60;draw(true)},
+saveses(){const v=$('nm').value.trim();if(v)act([{kind:'session',id:ui.ses,set:{name:v}}],'Zapisane')},
+sesdone(v){act([{kind:'session',id:ui.ses,set:{done:!!v}}],v?'Sesja zakończona':'Sesja jest znów na liście')},
+delses(){const id=ui.ses;ui.ses=null;act([{kind:'session',id,set:{gone:true}}],'Usunięto sesję. Rzeczy zostały.')},
+repeat(i){const o=store.get('session',i),id=uid(),name=/\d{4}/.test(o.name)?o.name.replace(/\d{4}/,y=>+y+1):o.name;ui.tab='ses';act([{kind:'session',id,set:{name,items:listItems(o).map(x=>x.id),done:false,at:Date.now()}}],'');ui.ses=id;draw(true);say('Gotowa lista: '+name,true)},
+sesout(){const a=listItems(cur()).filter(x=>!x.out);act(setItems(a,{out:true}),'Zabrane: '+things(a.length))},
+back(){open('back')},
+backok(){const a=backList(),s=ui.tab==='ses'&&ui.ses;act([...putBack(a),...(s?[{kind:'session',id:s,set:{done:true}}]:[])],'Odłożone: '+things(a.length))},
+undo(){
+ const b=H.pop();if(!b)return
+ const lost=b.filter(c=>c.kind==='item'&&c.set.gone).map(c=>store.get('item',c.id)?.photo).filter(Boolean)
+ store.change(b);if(lost.length)store.discard(lost).catch(()=>{})
+ ui.sheet=null;draw();say('Cofnięte')
+},
+add(){ui.addBox=ui.tab==='boxes'?ui.box:null;ui.naming=false;open('add')},
+shoot(){open('shoot')},gallery(){$('files').value='';$('files').click()},
+async snap(){
+ const c=camera.frame();if(!c)return say('Aparat jeszcze się włącza.')
+ $('cam').classList.remove('flash');void $('cam').offsetWidth;$('cam').classList.add('flash');navigator.vibrate?.(20)
+ await take(c).catch(()=>say('Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.'))
+},
+drop(i){const d=draft.splice(+i,1)[0];if(d)store.dropPhotos([d.photo]).catch(()=>{});keepDraft();strip()},
+next(){if(ui.addBox&&store.get('box',ui.addBox))return A.pack(ui.addBox);open('pack')},
+pack(b){ui.packBox=b==='new'?freeBox():b;open('review')},
+alltag(t){const on=draft.every(d=>d.tags.includes(t));for(const d of draft){d.tags=d.tags.filter(k=>!sameTag(k,t));if(!on)d.tags.push(t)}sheet()},
+dtag(v){const k=v.indexOf(':'),d=draft[+v.slice(0,k)];d.tags=d.tags.filter(t=>t!==v.slice(k+1));sheet()},
+nameless(){const a=store.items().filter(x=>!x.name).slice(0,20);draft=a.map(x=>({id:x.id,photo:x.photo,name:'',tags:[...(x.tags||[])],colors:x.colors||[]}));ui.naming=true;for(const d of draft)suggest(d);open('review')},
+async finish(){
+ const list=draft,b=ui.packBox,naming=ui.naming
+ if(naming){draft=[];ui.naming=false;const c=list.filter(d=>d.name.trim()).map(d=>({kind:'item',id:d.id,set:{name:d.name.trim(),tags:d.tags}}));act(c,c.length?'Zapisane: '+things(c.length):'');loadDraft();return}
+ const now=Date.now(),changes=[...newBoxChange(b),...list.map((d,i)=>({kind:'item',id:d.id??=uid(),set:{name:d.name.trim(),tags:d.tags,colors:d.colors,box:b,out:false,photo:d.photo,at:now+list.length-i}}))]
+ try{await store.queueUpload(list.map(d=>d.photo))}catch{return say('Telefon nie ma miejsca na zdjęcia. Zwolnij pamięć i spróbuj jeszcze raz.')}
+ draft=[];keepDraft();for(const d of list)d.saved=true
+ showBox(b);act(changes,'Dodane do kartonu '+b+': '+things(list.length));$('view').scrollTop=0
+},
+scan(){open('scan')},
+async guess(){const c=camera.frame();if(!c)return say('Aparat jeszcze się włącza.');ui.shot=c;ui.pool=outItems().length?'out':'all';guess()},
+guessall(){ui.pool='all';guess()},
+print(b){ui.print=b?[b]:store.boxes().map(x=>x.id);open('print')},
+printbox(b){ui.print=toggle(ui.print,b).sort();sheet()},
+printall(){const all=store.boxes().map(x=>x.id);ui.print=ui.print.length===all.length?[]:all;sheet()},
+async pdf(kind){
+ const boxes=ui.print.map(b=>store.get('box',b)).filter(Boolean),one=boxes.length===1?'-karton-'+boxes[0].id:''
+ await job('Przygotowuję PDF',async step=>{
+  const m=await import('./pdf.js')
+  if(kind==='labels')return {blob:await m.labels(boxes),name:'etykiety'+one+'.pdf',note:'Etykiety: '+boxes.length+'. Wydrukuj w skali 100% i wytnij po kreskach.'}
+  const ids=new Set(boxes.map(b=>b.id)),r=await m.contents(boxes,store.items().filter(x=>ids.has(x.box)),step)
+  return {blob:r.blob,name:'zawartosc'+one+'.pdf',note:'Lista zawartości, kartony: '+boxes.length+'.'+(r.missing?' Bez internetu zabrakło zdjęć: '+r.missing+'.':'')}
+ },'Nie udało się przygotować pliku. Spróbuj jeszcze raz.')
+},
+async share(){try{await navigator.share({files:[ui.file.file],title:'grASIArnia'})}catch{}},
+backup:()=>job('Zapisuję kopię',async step=>({blob:await (await import('./backup.js')).save(step),name:'grasiarnia-kopia-'+new Date().toLocaleDateString('sv')+'.zip',note:'Kopia zawiera wszystkie rzeczy i zdjęcia. Zachowaj ją w bezpiecznym miejscu.'}),'Nie udało się zapisać kopii. Do zdjęć potrzebny jest internet.'),
+zips(){$('zips').value='';$('zips').click()},
+oldapp:()=>bring(async step=>(await import('./backup.js')).fromOldApp(step)),
+big(){pref.set('big',pref.get('big')==='1'?null:'1');draw()},
+async logout(){await store.sync();if(store.status.pending)return open('bye');A.logoutok()},
+async logoutok(){pref.set('uid',null);await client.auth.signOut({scope:'local'}).catch(()=>{});leave()},
+close(){
+ if(ui.sheet==='review'&&ui.naming){draft=[];ui.naming=false;loadDraft()}
+ if(ui.single){ui.sel=null;ui.single=false}
+ const back={edit:'item',move:'item',shoot:'add',pack:'add',guess:'scan',boxname:null,purge:'trash'}[ui.sheet]
+ ui.sheet=back&&(back!=='item'||store.get('item',ui.id))?back:null
+ ui.sheet?sheet():draw();if(late&&!ui.sheet)remote();route()
+}}
+function into(id,items,msg){const was=ui.target||ui.sel;ui.sel=null;ui.single=false;ui.target=null;ui.q='';ui.tag='';ui.colors=[];ui.tab='ses';ui.ses=id;act([{kind:'session',id,set:{items}}],msg);$('view').scrollTop=0;return was}
+function bars(){
+ // Filtr zmienia tylko wyniki i zaznaczenia, więc pasek kolorów nie przeskakuje.
+ for(const b of document.querySelectorAll('#view .dot'))b.setAttribute('aria-pressed',ui.colors.includes(b.dataset.a.slice(6)))
+ for(const b of document.querySelectorAll('#view .chip')){const t=b.dataset.a.slice(4);b.setAttribute('aria-pressed',t?sameTag(ui.tag,t):!ui.tag)}
+ $('res').innerHTML=results();pictures($('res'))
+}
+
+/* ---------- dodawanie ---------- */
+const keepDraft=()=>store.kv.set('draft',draft.map(({photo,name,tags,colors})=>({photo,name,tags,colors}))).catch(()=>{})
+async function loadDraft(){draft=(await store.kv.get('draft').catch(()=>null))||[];for(const d of draft)if(!d.name)suggest(d);if(ui.sheet==='add')strip()}
+async function take(source){
+ const p=await prepare(source);if(source.getContext)source.width=1
+ const photo=await store.addPhoto(p.full,p.mini);await store.photoUrl(photo)
+ const d={photo,name:'',tags:[],colors:p.colors};draft.push(d);await keepDraft();suggest(d);strip()
+}
+async function suggest(d){
+ if(!ai.aiReady())return
+ d.wait=true
+ const r=await store.photo(d.photo,'full').then(b=>ai.suggest(b,allTags())).catch(()=>null)
+ d.wait=false
+ if(r&&!d.typed){d.name=r.name;for(const t of r.tags.map(tidyTag))if(!d.tags.some(k=>sameTag(k,t)))d.tags.push(t)}
+ // Odpowiedź przyszła już po dodaniu: uzupełnij tylko rzecz, która nadal nie ma nazwy.
+ if(d.saved){const x=store.get('item',d.id);if(r&&x&&!x.name){store.change([{kind:'item',id:d.id,set:{name:d.name,tags:d.tags}}]);remote()}return}
+ if(draft.includes(d)&&!ui.naming)keepDraft()
+ const i=draft.indexOf(d),el=ui.sheet==='review'&&$('over').querySelector(`.rev[data-i="${i}"]`)
+ if(el){if(el.contains(document.activeElement)){el.querySelector('small').textContent='';if(!d.typed)el.querySelector('input').value=d.name}else{el.outerHTML=rev(d,i);pictures($('revs'))}}
+}
+function strip(){
+ if(!$('strip'))return
+ $('strip').innerHTML=draft.map((d,i)=>btn('drop:'+i,pic(d)+`<b>${I(P.x,16)}</b>`,'','aria-label="Usuń zdjęcie '+(i+1)+'"')).join('');$('strip').scrollLeft=1e6
+ $('next').innerHTML=draft.length?btn('next',(ui.addBox?'Dalej':'Dalej: wybierz karton')+' ('+draft.length+')','main" style="'+(ui.sheet==='shoot'?'background:var(--dark)':'')):''
+ pictures($('strip'))
+}
+async function lens(ready){
+ const v=$('cam').querySelector('video'),t=$('camsay')
+ try{
+  if(!await camera.start(v))return
+  t.textContent='';if(camera.hasTorch())$('cam').insertAdjacentHTML('beforeend','<button type="button" class="torch" id="torch">Światło</button>')
+  let on=false;if($('torch'))$('torch').onclick=()=>camera.torch(on=!on)
+  ready?.()
+ }catch(e){console.warn('aparat',e?.name);if(t.isConnected)t.textContent=e?.name==='NotAllowedError'?'Aparat jest zablokowany. Zezwól na aparat w ustawieniach telefonu albo użyj zdjęć z galerii.':'Nie mogę włączyć aparatu. Użyj zdjęć z galerii.'}
+}
+const After={
+ add:strip,shoot(){strip();lens()},
+ scan(){
+  ai.model().catch(()=>{})
+  lens(()=>camera.watchQr(text=>{
+   if(ui.sheet!=='scan')return
+   const m=/^Asiarnia:(\d{2})$/.exec(text)
+   if(!m||m[1]==='00'){$('camsay').textContent='To nie jest kod kartonu.';return}
+   navigator.vibrate?.(60)
+   if(store.get('box',m[1]))A.box(m[1]);else{ui.newBox=m[1];open('nobox')}
+  }))
+ },
+ set(){if(navigator.onLine)store.cloudUsage().then(b=>{if($('space'))$('space').textContent='Zdjęcia zajmują '+Math.round(b/1e6)+' z 1000 MB.'}).catch(()=>{})}
+}
+let guessing=0
+async function guess(){
+ const me=++guessing,alive=()=>me===guessing&&ui.sheet==='guess';open('guess')
+ const pool=ui.pool==='out'?outItems():store.items()
+ try{
+  const r=await ai.recognize(ui.shot,pool,alive,(i,n)=>{if($('bar'))$('bar').style.width=(5+90*i/n)+'%'})
+  if(!r||!alive())return
+  if(r.sure)return A.item(r.sure.id)
+  ui.options=r.options.map(x=>x.id)
+ }catch(e){console.warn('rozpoznawanie',e?.message||e);if(!alive())return;ui.options=[];open('options');return say(navigator.onLine?'Rozpoznawanie teraz nie działa. Poszukaj po nazwie.':'Pierwsze rozpoznawanie wymaga internetu.')}
+ open('options')
+}
+async function job(name,work,fail){
+ ui.wait=name;open('wait')
+ const mine=()=>ui.sheet==='wait'&&ui.wait===name
+ try{
+  const r=await work((i,n)=>{if(!mine())return false;$('bar').style.width=Math.round(100*i/n)+'%';$('busy').textContent=i+' z '+n})
+  if(!mine())return
+  if(ui.file)URL.revokeObjectURL(ui.file.url)
+  const file=new File([r.blob],r.name,{type:r.name.endsWith('.pdf')?'application/pdf':'application/zip'})
+  ui.file={...r,file,url:URL.createObjectURL(file)};open('file')
+ }catch(e){console.warn(e);if(mine()){ui.sheet=null;draw();say(fail)}}
+}
+async function bring(work){
+ ui.wait='Wczytuję rzeczy';open('wait')
+ try{
+  const r=await work((i,n)=>{if($('bar')){$('bar').style.width=Math.round(100*i/n)+'%';$('busy').textContent=i+' z '+n}})
+  if(!r.changes.length){ui.sheet=null;draw();return say('Wszystko już tu jest. Nic nie dodano.')}
+  ui.tab='find';act(r.changes,'Dodane: '+things(r.added)+(r.skipped?'. Były już wcześniej: '+r.skipped:''))
+ }catch(e){console.warn(e);ui.sheet=null;draw();say(!navigator.onLine?'Do tego potrzebny jest internet.':/kopi|częś/i.test(e.message||'')?e.message:'Nie udało się wczytać. Nic nie zostało zmienione.')}
+}
+$('files').onchange=async e=>{
+ const list=[...e.target.files];let bad=0
+ for(const [i,f] of list.entries()){
+  if($('busy'))$('busy').textContent='Wczytuję zdjęcia: '+(i+1)+' z '+list.length
+  try{const im=await decode(f);await take(im);im.close?.()}catch(err){console.warn('plik',err?.message||err);bad++}
+ }
+ if($('busy'))$('busy').textContent=bad?'Nie udało się odczytać zdjęć: '+bad+'.':''
+}
+$('one').onchange=async e=>{
+ const f=e.target.files[0],id=ui.id;if(!f)return
+ try{const im=await decode(f),p=await prepare(im);im.close?.();const photo=await store.addPhoto(p.full,p.mini);await store.queueUpload([photo]);await store.photoUrl(photo);act([{kind:'item',id,set:{photo,colors:p.colors}}],'Zmieniono zdjęcie')}
+ catch{say('Nie udało się odczytać tego zdjęcia.')}
+}
+$('zips').onchange=e=>{const f=[...e.target.files];if(f.length)bring(async step=>(await import('./backup.js')).load(f,step))}
+
+/* ---------- zdarzenia ---------- */
+let last={t:0}
+addEventListener('click',e=>{
+ if(e.target.hasAttribute?.('data-veil'))return A.close()
+ const b=e.target.closest?.('[data-a]');if(!b||b.disabled)return
+ const s=b.dataset.a,i=s.indexOf(':'),k=i<0?s:s.slice(0,i)
+ // Drugie szybkie stuknięcie w to samo miejsce nie cofa pierwszego ani nie trafia w sąsiednią rzecz.
+ if(e.detail){
+  const t=performance.now(),near=t-last.t<450&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30
+  if(near&&!['snap','big'].includes(k))return
+  last={t,x:e.clientX,y:e.clientY}
+ }
+ i<0?A[s]():A[k](s.slice(i+1))
+})
+addEventListener('input',e=>{
+ const t=e.target
+ if(t.id==='q'){ui.q=t.value;ui.shown=60;$('res').innerHTML=results();pictures($('res'));$('cl').hidden=!ui.q}
+ if(t.dataset.rev){const d=draft[+t.dataset.rev];d.name=t.value;d.typed=true;if(!ui.naming)keepDraft()}
+})
+addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&ui.sheet)A.close()
+ if(e.key==='Enter'&&['nm','tg'].includes(e.target.id)){e.preventDefault();$('over').querySelector('.main').click()}
+ if(e.key==='Enter'&&e.target.id==='q')e.target.blur()
+})
+addEventListener('submit',async e=>{
+ e.preventDefault();const b=e.target.querySelector('.main'),err=$('err');err.textContent='';b.disabled=true
+ try{
+  if(e.target.id==='login'){
+   const {data,error}=await client.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value})
+   if(error)err.textContent=!navigator.onLine||error.name==='AuthRetryableFetchError'?'Brak internetu. Spróbuj za chwilę.':'E-mail lub hasło się nie zgadza. Sprawdź i spróbuj jeszcze raz.'
+   else await enter(data.user.id)
+  }else if(e.target.id==='forgot'){
+   const {error}=await client.auth.resetPasswordForEmail($('em').value.trim(),{redirectTo:location.origin+location.pathname})
+   err.textContent=error?'Nie udało się wysłać. Spróbuj za kilka minut.':'Wysłane. Otwórz wiadomość i stuknij w link.'
+  }else{
+   const {error}=await client.auth.updateUser({password:$('pw').value})
+   if(error)err.textContent=error.code==='same_password'?'To jest obecne hasło. Wpisz inne.':'Hasło jest za słabe albo brak internetu. Spróbuj jeszcze raz.'
+   else{ui.sheet=null;draw();say('Hasło zmienione')}
+  }
+ }finally{b.disabled=false}
+})
+
+/* ---------- logowanie i start ---------- */
+function gate(forgot,mail=''){
+ signed=null;for(const i of ['top','net','foot','nav','over'])$(i).innerHTML='';$('net').className=$('foot').className='';$('app').inert=false;$('nav').style.display='none';$('top').style.display='none';camera.stop()
+ $('view').innerHTML=forgot?`<form class="login" id="forgot"><h2>Nowe hasło</h2><p>Wpisz swój e-mail. Wyślemy link do ustawienia nowego hasła.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><p class="err" id="err" role="alert"></p><button class="main">Wyślij link</button><div class="stack"><button type="button" class="sec" id="swap">Wróć</button></div></form>`
+ :`<form class="login" id="login"><h1>grASIArnia</h1><p>Zaloguj się. Wystarczy raz na tym telefonie.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><label class="f">Hasło<input id="pw" type="password" required autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="main">Zaloguj się</button><div class="stack"><button type="button" class="link" style="text-align:center" id="swap">Nie pamiętam hasła</button></div></form>`
+ $('swap').onclick=()=>gate(!forgot,$('em').value)
+}
+async function enter(id){
+ if(signed===id)return
+ await store.open(client,id);signed=id;pref.set('uid',id);H=[];ui=fresh();$('nav').style.display=$('top').style.display=''
+ draw(true);loadDraft();store.sync();navigator.storage?.persist?.().catch(()=>{})
+}
+function leave(){if(signed){store.close();draft=[];hush()}gate()}
+async function boot(){
+ const recovery=/type=recovery/.test(location.hash)
+ let wantPass=recovery
+ client.auth.onAuthStateChange((ev,s)=>{
+  if(ev==='PASSWORD_RECOVERY')wantPass=true
+  if(ev==='SIGNED_OUT'&&signed)setTimeout(()=>{pref.set('uid',null);leave()})
+  if(ev==='TOKEN_REFRESHED'&&signed)store.later()
+ })
+ const known=!recovery&&pref.get('uid')
+ if(known)await enter(known)           // od razu, bez czekania na internet
+ const {data,error}=await client.auth.getSession()
+ if(data.session)await enter(data.session.user.id)
+ else if(!error||!signed)leave()
+ else if(navigator.onLine&&error.name!=='AuthRetryableFetchError')leave()
+ if(wantPass&&signed){history.replaceState(null,'',location.pathname);open('pass')}
+}
+boot().catch(e=>{console.error(e);if(!signed)gate()})
+
+if('serviceWorker' in navigator&&!new URLSearchParams(location.search).has('nosw')){
+ const had=!!navigator.serviceWorker.controller
+ navigator.serviceWorker.register('sw.js').then(reg=>{
+  // Nowa wersja włącza się, gdy nikt akurat nie pracuje.
+  const swap=()=>{if(reg.waiting&&had&&!ui.sheet&&!ui.sel&&document.hidden)reg.waiting.postMessage('nowa')}
+  document.addEventListener('visibilitychange',()=>{swap();if(!document.hidden)reg.update().catch(()=>{})})
+  if(reg.waiting&&had)reg.waiting.postMessage('nowa')
+ }).catch(()=>{})
+ let once=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!once){once=true;location.reload()}})
+}

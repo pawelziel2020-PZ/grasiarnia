@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>grASIArnia – makieta uproszczona</title>
+<meta name="claude:search" content="Klikalna makieta telefonu z uproszczoną aplikacją do rekwizytów fotograficznych w kartonach. Można szukać rekwizytów, otwierać kartony, przygotować sesję z listą do odhaczania, dodać zdjęcia i odłożyć wszystko po sesji. Biały ekran telefonu na bordowym tle.">
+<style>
+:root{color-scheme:light;--ink:#262424;--soft:#625d5c;--line:#dedad8;--bg:#f6f5f4;--red:#850505;--dark:#383838;--ok:#246b45}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--red);color:#fff;font:18px/1.45 "Segoe UI",Roboto,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #2a6fd6;outline-offset:2px}
+svg{display:block}[hidden]{display:none!important}
+.stage{min-height:100dvh;display:grid;grid-template-columns:410px minmax(0,460px);gap:64px;justify-content:center;align-items:center;padding:20px 24px}
+.phone{position:relative;height:min(840px,calc(100dvh - 40px));background:var(--bg);color:var(--ink);border:9px solid #1b1a1a;border-radius:44px;overflow:hidden;display:flex;flex-direction:column;isolation:isolate}
+.note h1{font-size:38px;line-height:1.08;margin:0 0 14px;font-weight:600;text-wrap:balance}
+.note p{margin:0 0 22px;max-width:44ch}
+.note ol{margin:0 0 26px;padding:0;list-style:none;border-top:1px solid #ffffff55}
+.note li{border-bottom:1px solid #ffffff55;padding:14px 0}
+.note li b{display:block;font-size:20px}
+.note button{background:#fff;color:var(--red);font-weight:600;border-radius:14px;padding:12px 20px;min-height:50px}
+header{display:flex;align-items:center;gap:8px;padding:12px 14px;background:#fff;border-bottom:1px solid var(--line)}
+header strong{font-weight:300;font-size:26px;letter-spacing:-.02em;margin-right:auto;white-space:nowrap}header.u{gap:6px}header.u strong{font-size:21px}
+.hb{min-height:46px;min-width:46px;border-radius:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;font-size:17px;padding:0 13px}
+.hb.dark{background:var(--dark);color:#fff}.hb.undo{color:var(--red);border:1.5px solid var(--red);padding:0 10px}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px 14px 24px}
+.big main,.big .sheet{zoom:1.17}
+h2{font-size:27px;line-height:1.15;margin:0 0 12px;font-weight:600}
+h3{font-size:19px;margin:22px 0 8px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{min-height:58px;display:grid;justify-items:center;align-content:center;gap:3px;font-size:15px;color:var(--soft);border-radius:14px;position:relative}
+nav [aria-current]{color:var(--red);font-weight:700}
+nav .scan{color:#fff;background:var(--red);font-weight:600;margin:0 3px}
+nav i{position:absolute;top:2px;right:12px;background:var(--dark);color:#fff;font:600 13px/20px "Segoe UI",sans-serif;min-width:20px;border-radius:10px;padding:0 5px}
+.find{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #bdb7b5;border-radius:16px;padding:0 6px 0 14px}
+.find input{flex:1;border:0;background:none;min-height:56px;font-size:19px;outline:0}
+.find:focus-within{border-color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.row{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;margin-inline:-14px;padding-inline:14px}.row>*{flex:none}
+.chip{min-height:46px;padding:0 16px;border-radius:23px;background:#fff;border:1.5px solid var(--line);font-size:17px}
+.chip[aria-pressed=true]{background:var(--dark);border-color:var(--dark);color:#fff}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;color:var(--soft);font-size:17px}
+.link{min-height:44px;color:var(--red);font-weight:600;padding:0 4px;text-align:left}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:#fff;border-radius:18px;overflow:hidden;text-align:left;padding:0;display:flex;flex-direction:column;position:relative;box-shadow:0 1px 3px #0002}
+.card .open{padding:0;text-align:left;display:flex;flex-direction:column;width:100%;flex:1}.card .pic{display:block;width:100%}
+.pic svg{width:100%;height:auto}
+.card .t{padding:10px 12px 8px;display:block;font-weight:600;line-height:1.25}
+.card small{display:block;font-weight:400;color:var(--soft);font-size:16px;margin-top:2px}
+.card .act{margin:0 8px 8px;min-height:46px;border-radius:12px;font-weight:600;background:#f3e3e2;color:var(--red)}
+.card .act.back{background:var(--red);color:#fff}
+.card.sel{outline:4px solid var(--red)}
+.tick{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;background:#fff;border:2px solid var(--dark);display:grid;place-items:center;color:#fff}
+.sel .tick,.done .tick{background:var(--red);border-color:var(--red)}
+.main{width:100%;min-height:60px;border-radius:16px;background:var(--red);color:#fff;font-weight:600;font-size:20px;padding:8px 16px}
+.main:disabled{background:#cfcac8;color:#5a5554;cursor:default}
+.sec{width:100%;min-height:54px;border-radius:16px;background:#fff;border:1.5px solid #bdb7b5;font-weight:600;padding:8px 14px}
+.stack{display:grid;gap:10px;margin-top:14px}
+.mos{display:grid;grid-template-columns:1fr 1fr;gap:2px}.mos svg{width:100%;height:auto}
+.head{display:flex;align-items:flex-start;gap:8px;margin-bottom:12px}.head h2{flex:1;margin:0;padding-top:7px}
+.ic{width:46px;height:46px;border-radius:13px;background:#fff;border:1.5px solid var(--line);display:grid;place-items:center;flex:none}
+.item{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border-radius:16px;padding:8px 12px 8px 8px;text-align:left;margin-bottom:8px;min-height:76px;font-weight:600;position:relative}
+.item .pic{width:62px;flex:none;border-radius:10px;overflow:hidden}.item span.n{flex:1}
+.item .tick{position:static;flex:none}.item.done .n{color:var(--soft);text-decoration:line-through;font-weight:400}
+.ses{width:100%;display:flex;gap:14px;align-items:center;background:#fff;border-radius:18px;padding:10px;text-align:left;margin-bottom:10px;box-shadow:0 1px 3px #0002}
+.ses .pic{width:86px;flex:none;border-radius:12px;overflow:hidden}.ses b{font-size:20px;display:block;line-height:1.2}
+.prog{height:12px;border-radius:6px;background:#e2dddb;overflow:hidden;margin:6px 0 4px}.prog i{display:block;height:100%;background:var(--red);transition:width .25s}
+.empty{text-align:center;padding:34px 10px;color:var(--soft)}.empty b{display:block;color:var(--ink);font-size:21px;margin-bottom:4px}
+.foot{padding:10px 14px;background:#fff;border-top:1px solid var(--line);display:flex;gap:8px}.foot .sec{width:auto}.foot .main{flex:1}
+.veil{position:absolute;inset:0;background:#0008;z-index:5;display:flex;align-items:flex-end}
+.sheet{background:var(--bg);width:100%;max-height:94%;overflow-y:auto;border-radius:26px 26px 0 0;padding:16px 16px 22px}
+.big .sheet{max-height:80%}
+.sheet .hero{border-radius:18px;overflow:hidden;margin-bottom:14px}.sheet .hero svg{width:100%;height:230px}
+.where{font-size:20px;margin:0 0 14px}.where b{color:var(--red)}
+label.f{display:block;font-weight:600;margin:14px 0 0}label.f input{display:block;width:100%;min-height:54px;border:1.5px solid #bdb7b5;border-radius:14px;padding:0 14px;background:#fff;margin-top:6px;font-weight:400}
+.cam{position:relative;background:#2b2726;border-radius:20px;overflow:hidden;color:#fff}.cam svg{width:100%;height:auto}
+.sim{font-size:15px;color:var(--soft);margin:12px 0 0}
+.shots{display:flex;gap:8px;min-height:62px;overflow-x:auto;margin:12px 0}.shots .pic{width:60px;flex:none;border-radius:10px;overflow:hidden}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bx{min-height:76px;border-radius:16px;background:#fff;border:2px solid var(--line);padding:8px 12px;text-align:left;font-weight:700;font-size:20px;line-height:1.2}.bx small{display:block;font-weight:400;font-size:16px;color:var(--soft)}
+.toast{position:absolute;left:12px;right:12px;bottom:88px;z-index:9;background:#262424;color:#fff;border-radius:18px;padding:8px 8px 8px 18px;display:flex;align-items:center;gap:10px;min-height:62px}
+.toast span{flex:1}.toast button{background:#fff;color:var(--red);font-weight:700;min-height:46px;padding:0 18px;border-radius:12px}
+.sw{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:60px;background:#fff;border-radius:16px;padding:0 16px;font-weight:600}
+.sw i{width:54px;height:32px;border-radius:16px;background:#b9b3b1;position:relative}.sw i::after{content:"";position:absolute;width:26px;height:26px;left:3px;top:3px;border-radius:50%;background:#fff;transition:left .15s}
+.sw[aria-checked=true] i{background:var(--red)}.sw[aria-checked=true] i::after{left:25px}
+summary{min-height:50px;padding:12px 4px;cursor:pointer;color:var(--soft)}
+@media(max-width:900px) and (min-width:601px){.stage{grid-template-columns:400px;gap:28px}.note{order:2}}
+@media(max-width:389px){header.u strong{display:none}header.u .undo{margin-right:auto}}
+@media(max-width:600px){.stage{display:block;padding:0}.note{display:none}.phone{height:100dvh;border:0;border-radius:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div class="stage">
+<div class="phone" id="phone"><header id="top"></header><main id="view"></main><div id="foot"></div><nav id="nav" aria-label="Główne"></nav><div id="over"></div><div id="say" role="status"></div></div>
+<section class="note"><h1>Uproszczona grASIArnia. Klikaj w telefonie.</h1>
+<p>To makieta z przykładowymi rekwizytami. Niczego nie zapisuje i nie łączy się z prawdziwym katalogiem.</p>
+<ol><li><b>Znajdź królika</b>Szukaj „krolik” albo „bomka” z literówką.</li>
+<li><b>Przygotuj Wielkanoc</b>Sesje → Powtórz „Wielkanoc 2026”, a potem odhaczaj rzeczy karton po kartonie.</li>
+<li><b>Odłóż wszystko po sesji</b>W otwartej sesji albo w zakładce Wyjęte.</li>
+<li><b>Dodaj nowe rzeczy</b>Zdjęcia, karton, gotowe.</li></ol>
+<button id="reset">Zacznij od nowa</button></section>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const I=(p,s=26)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
+const P={find:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21',box:'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9',scan:'M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10',cal:'M4 6h16v15H4zM4 11h16M8 3v5M16 3v5',out:'M4 11v9h16v-9M12 15V3M7.5 7.5 12 3l4.5 4.5',plus:'M12 5v14M5 12h14',back:'M15 5l-7 7 7 7',x:'M6 6l12 12M18 6 6 18',ok:'M5 12.5l4.5 4.5L19 7.5',undo:'M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M9 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5',dots:'M5 12h.01M12 12h.01M19 12h.01'};
+/* proste rysunki rekwizytów */
+const D={
+krolik:c=>`<ellipse cx="42" cy="28" rx="7" ry="20" fill="${c}"/><ellipse cx="58" cy="28" rx="7" ry="20" fill="${c}"/><ellipse cx="42" cy="30" rx="3" ry="13" fill="#eebcc0"/><ellipse cx="58" cy="30" rx="3" ry="13" fill="#eebcc0"/><ellipse cx="50" cy="76" rx="22" ry="17" fill="${c}"/><circle cx="50" cy="54" r="18" fill="${c}"/><circle cx="44" cy="52" r="2.300" fill="#333"/><circle cx="56" cy="52" r="2.300" fill="#333"/><path d="M47 58h6l-3 4z" fill="#c9767d"/>`,
+bombka:c=>`<path d="M50 8v14" stroke="#777" stroke-width="2"/><rect x="44" y="20" width="12" height="9" rx="2" fill="#c9a544"/><circle cx="50" cy="56" r="28" fill="${c}"/><path d="M23 50q27 14 54 0v10q-27 14-54 0z" fill="#fff8"/><ellipse cx="40" cy="42" rx="6" ry="9" fill="#fff6" transform="rotate(30 40 42)"/>`,
+koszyk:c=>`<path d="M24 52C24 8 76 8 76 52" fill="none" stroke="${c}" stroke-width="6"/><path d="M18 50h64l-9 36H27z" fill="${c}"/><path d="M22 60h56M24 69h52M26 78h48M35 50l3 36M50 50v36M65 50l-3 36" stroke="#0003" stroke-width="2.500"/>`,
+wianek:c=>`<circle cx="50" cy="50" r="28" fill="none" stroke="#3f6b45" stroke-width="15"/><circle cx="50" cy="50" r="28" fill="none" stroke="#6f9a66" stroke-width="13" stroke-dasharray="4 7"/>${[[50,20],[78,45],[68,74],[32,74],[22,45]].map(a=>`<circle cx="${a[0]}" cy="${a[1]}" r="6" fill="${c}"/>`).join('')}<path d="M50 78l-13 13M50 78l13 13" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`,
+sanki:c=>`<path d="M14 78h64q12 0 9-14" fill="none" stroke="#8a2f25" stroke-width="5" stroke-linecap="round"/><path d="M28 58v20M66 58v20" stroke="#8a2f25" stroke-width="5"/><rect x="16" y="46" width="66" height="7" rx="3" fill="${c}"/><rect x="18" y="55" width="62" height="6" rx="3" fill="${c}"/>`,
+lampion:c=>`<path d="M38 22q12-20 24 0" fill="none" stroke="#333" stroke-width="3"/><path d="M30 32l20-14 20 14z" fill="${c}"/><rect x="32" y="32" width="36" height="46" fill="#fbe7a8"/><path d="M32 32v46M50 32v46M68 32v46M32 55h36" stroke="${c}" stroke-width="4"/><rect x="27" y="77" width="46" height="8" rx="2" fill="${c}"/><path d="M41 72q-6-9 0-15 6 7 0 15" fill="#e98b2a"/>`,
+skrzynka:c=>`<path d="M14 40h72v42H14z" fill="${c}"/><path d="M14 54h72M14 68h72" stroke="#0004" stroke-width="3"/><path d="M22 38v46M78 38v46" stroke="#0003" stroke-width="8"/><rect x="40" y="44" width="20" height="6" rx="3" fill="#3a2a20"/>`,
+kocyk:c=>`<path d="M18 34q32-12 64 0v14H18z" fill="${c}"/><path d="M16 48h68v16H16zM16 64h68v16H16z" fill="${c}"/><path d="M16 48h68M16 64h68" stroke="#0003" stroke-width="3"/><path d="M20 80v8M30 80v8M40 80v8M50 80v8M60 80v8M70 80v8M80 80v8" stroke="${c}" stroke-width="3"/>`,
+jajko:c=>`<path d="M50 14c18 0 28 30 28 44a28 28 0 0 1-56 0c0-14 10-44 28-44" fill="${c}"/><path d="M24 48l9 8 9-8 8 8 8-8 9 8 9-8" fill="none" stroke="#fff" stroke-width="4"/><path d="M25 70h50" stroke="#fff" stroke-width="4" stroke-dasharray="2 8" stroke-linecap="round"/>`,
+choinka:c=>`<rect x="45" y="76" width="10" height="13" fill="#7a5236"/><path d="M50 10l19 26H31zM50 26l24 30H26zM50 44l29 34H21z" fill="${c}"/><circle cx="43" cy="50" r="3" fill="#e9c14b"/><circle cx="60" cy="66" r="3" fill="#d95245"/><circle cx="37" cy="70" r="3" fill="#e9c14b"/>`,
+mis:c=>`<circle cx="33" cy="24" r="9" fill="${c}"/><circle cx="67" cy="24" r="9" fill="${c}"/><ellipse cx="50" cy="74" rx="23" ry="19" fill="${c}"/><circle cx="50" cy="40" r="23" fill="${c}"/><ellipse cx="50" cy="48" rx="10" ry="8" fill="#f3dfc4"/><circle cx="42" cy="37" r="2.500" fill="#222"/><circle cx="58" cy="37" r="2.500" fill="#222"/><ellipse cx="50" cy="45" rx="4" ry="3" fill="#222"/>`,
+gwiazda:c=>`<path d="M50 10l12 27 29 3-22 20 7 29-26-15-26 15 7-29L9 40l29-3z" fill="${c}"/>`};
+const pic=(x)=>`<span class="pic"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(x.name)}"><rect x="-150" y="-50" width="400" height="200" fill="${x.bg}"/><ellipse cx="50" cy="89" rx="34" ry="4" fill="#0001"/>${D[x.k](x.c)}</svg></span>`;
+const raw=`Królik pluszowy biały|krolik|#fdfdfb|02|Wielkanoc|Biały
+Królik szary duży|krolik|#a6a3a4|02|Wielkanoc|Szary
+Koszyk wiklinowy|koszyk|#b9824a|02|Wielkanoc|Brązowy
+Jajko błękitne|jajko|#7db3d2|02|Wielkanoc|Niebieski
+Jajko różowe|jajko|#e59bb0|02|Wielkanoc|Różowy
+Koszyk mały biały|koszyk|#e3dccf|05|Wielkanoc|Biały
+Wianek wiosenny|wianek|#e7a0b4|05|Wielkanoc|Różowy
+Bombka złota|bombka|#d3a63a|01|Boże Narodzenie|Złoty
+Bombka czerwona|bombka|#b3231f|01|Boże Narodzenie|Czerwony
+Bombka granatowa|bombka|#2d4a80|01|Boże Narodzenie|Niebieski
+Wianek z szyszek|wianek|#b3231f|01|Boże Narodzenie|Czerwony
+Gwiazda złota|gwiazda|#d9af45|01|Boże Narodzenie|Złoty
+Sanki drewniane|sanki|#b98250|03|Boże Narodzenie|Brązowy
+Choinka z filcu|choinka|#3f7a4b|03|Boże Narodzenie|Zielony
+Lampion czarny|lampion|#3a3838|03|Boże Narodzenie|Czarny
+Lampion biały|lampion|#cfc8bf|03|Boże Narodzenie|Biały
+Miś brązowy|mis|#a5713f|04|Noworodki|Brązowy
+Miś kremowy|mis|#dcc4a0|04|Noworodki|Beżowy
+Kocyk różowy|kocyk|#e4a4b4|04|Noworodki|Różowy
+Kocyk beżowy|kocyk|#d5bd9d|04|Noworodki|Beżowy
+Skrzynka drewniana|skrzynka|#a97445|05|Noworodki|Brązowy
+Gwiazda biała|gwiazda|#f7f3ea|04|Noworodki|Biały`;
+const bgs=['#e9e4df','#dfe6e4','#eadfd9','#dcdfe6'];
+let S,H,ui,last={},timer;
+function start(){
+ S={items:raw.split('\n').map((r,i)=>{const [name,k,c,box,tag,col]=r.split('|');return{id:i+1,name,k,c,box,tag,col,bg:bgs[i%4],out:false}}),
+ boxes:{'01':'Bombki i wianki','02':'Króliki i jajka','03':'Zima','04':'Noworodki','05':'Kosze i skrzynki'},
+ ses:[{id:1,name:'Boże Narodzenie 2026',ids:[8,9,11,13,14,15]},{id:2,name:'Wielkanoc 2026',ids:[1,2,3,4,5,7],old:true}]};
+ for(const i of [8,11])S.items[i-1].out=true;
+ H=[];ui={tab:'find',q:'',tag:'',sel:null,box:null,ses:null,sheet:null,draft:[],big:false};
+ hush();draw(true);
+}
+const by=id=>S.items.find(x=>x.id==id),items=ids=>ids.map(by).filter(Boolean);
+const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replaceAll('ł','l');
+const things=n=>n+' '+(n===1?'rzecz':n%10>1&&n%10<5&&(n%100<12||n%100>14)?'rzeczy':'rzeczy');
+/* odporne na końcówki i drobne literówki */
+function near(a,b){if(b.startsWith(a))return 0;const m=Math.max(3,a.length-2);if(a.length>3&&b.startsWith(a.slice(0,m)))return 1;
+ if(a.length<4)return 9;const s=b.slice(0,a.length+1);let p=[...Array(s.length+1).keys()];
+ for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=s.length;j++)n[j]=Math.min(n[j-1]+1,p[j]+1,p[j-1]+(a[i-1]!==s[j-1]));p=n}
+ return Math.min(...p.slice(-3))<=1?1:9}
+function found(){
+ const w=fold(ui.q).split(/\s+/).filter(Boolean);
+ return S.items.filter(x=>!ui.tag||x.tag===ui.tag).map(x=>{const cut=a=>fold(a.join(' ')).split(/\s+/).filter(Boolean),t=cut([x.name,x.col,x.box]),u=cut([x.tag,/Nar|Wiel/.test(x.tag)?'święta':'','karton',S.boxes[x.box]||'']);return[x,w.reduce((s,q)=>s+Math.min(...t.map(v=>near(q,v)),...u.map(v=>near(q,v)+.5)),0)]}).filter(r=>r[1]<9).sort((a,b)=>a[1]-b[1]).map(r=>r[0])}
+const btn=(a,html,cls='',x='')=>`<button type="button" data-a="${a}" class="${cls}" ${x}>${html}</button>`;
+function card(x){
+ if(ui.sel)return btn('pick:'+x.id,pic(x)+`<span class="t">${esc(x.name)}<small>Karton ${x.box}</small></span><span class="tick">${I(P.ok,22)}</span>`,'card '+(ui.sel.includes(x.id)?'sel':''),`aria-pressed="${ui.sel.includes(x.id)}"`);
+ return `<div class="card">${btn('item:'+x.id,pic(x)+`<span class="t">${esc(x.name)}<small>${x.out?'Wyjęte, wraca do '+x.box:'Karton '+x.box}</small></span>`,'open')}${btn('flip:'+x.id,x.out?'Odłóż':'Wyjmij','act '+(x.out?'back':''))}</div>`}
+const grid=a=>`<div class="grid">${a.map(card).join('')}</div>`;
+const group=a=>[...new Set(a.map(x=>x.box))].sort().map(b=>[b,a.filter(x=>x.box===b)]);
+const title=(t,back,extra='')=>`<div class="head">${back?btn(back,I(P.back),'ic','aria-label="Wróć"'):''}<h2>${esc(t)}</h2>${extra}</div>`;
+const results=()=>{const a=found();return a.length?`<div class="bar"><span>${things(a.length)}</span>${ui.sel?'':btn('select','Zaznacz kilka','link')}</div>`+grid(a):`<div class="empty"><b>Nie ma „${esc(ui.q)}”</b>Spróbuj krótszego słowa, np. „kosz”.<div class="stack">${btn('clear','Pokaż wszystko','sec')}</div></div>`};
+const V={
+find:()=>`${ui.sel?`<h2>${ui.target?'Co zabierasz?':'Stuknij zdjęcia'}</h2>`:''}<div class="find">${I(P.find)}<input id="q" type="text" enterkeyhint="search" autocomplete="off" placeholder="Czego szukasz?" aria-label="Czego szukasz?" value="${esc(ui.q)}">${btn('clear',I(P.x),'hb','aria-label="Wyczyść"'+(ui.q?'':' hidden')+' id="cl"')}</div>
+ <div class="chips row">${['','Boże Narodzenie','Wielkanoc','Noworodki'].map(t=>btn('tag:'+t,t||'Wszystko','chip',`aria-pressed="${ui.tag===t}"`)).join('')}</div><div id="res">${results()}</div>`,
+boxes:()=>{
+ if(ui.box){const a=S.items.filter(x=>x.box===ui.box),inn=a.filter(x=>!x.out).length;
+ return title(`Karton ${ui.box}${S.boxes[ui.box]?' · '+S.boxes[ui.box]:''}`,'box:',btn('menu',I(P.dots),'ic','aria-label="Więcej o kartonie"'))+(a.length?`<div class="bar"><span>${things(a.length)}${inn<a.length?', wyjęte: '+(a.length-inn):''}</span>${btn('boxall',inn?'Wyjmij wszystkie':'Odłóż wszystkie','link')}</div>`+grid(a):`<div class="empty"><b>Karton jest pusty</b><div class="stack">${btn('add','Dodaj zdjęcia','main')}</div></div>`)}
+ return `<h2>Kartony</h2><div class="grid">${Object.keys(S.boxes).sort().map(b=>{const a=S.items.filter(x=>x.box===b),o=a.filter(x=>x.out).length;return btn('box:'+b,`<span class="mos">${a.slice(0,4).map(pic).join('')||''}</span><span class="t">${b}${S.boxes[b]?' · '+esc(S.boxes[b]):''}<small>${o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div><div class="stack">${btn('newbox','Nowy karton','sec')}</div>`},
+ses:()=>{
+ if(ui.ses){const s=S.ses.find(z=>z.id===ui.ses),a=items(s.ids),o=a.filter(x=>x.out).length,all=o===a.length&&o>0;
+ return title(s.name,'ses:')+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${group(a).map(([b,l])=>`<h3>Karton ${b}${S.boxes[b]?' · '+esc(S.boxes[b]):''}</h3>${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(x.name)}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${x.out}"`)).join('')}`).join('')}<div class="stack">${all?'':btn('sesout','Zabierz wszystko naraz','sec')}${btn('more:'+s.id,'Dodaj rzeczy do sesji','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('more:'+s.id,'Wybierz rzeczy','main')}</div></div>`)}
+ const old=S.ses.filter(s=>s.old),now=S.ses.filter(s=>!s.old),line=s=>{const a=items(s.ids),o=a.filter(x=>x.out).length;return btn('ses:'+s.id,(a[0]?pic(a[0]):'')+`<span><b>${esc(s.name)}</b>${a.length?'Zabrane '+o+' z '+a.length:'Lista jest pusta'}</span>`,'ses')};
+ return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${now.length?'<h3>Teraz</h3>'+now.map(line).join(''):''}${old.length?'<h3>Poprzednie</h3>'+old.map(s=>`<div class="ses">${pic(by(s.ids[0]))}<span><b>${esc(s.name)}</b>${things(s.ids.length)}<br>${btn('repeat:'+s.id,'Powtórz tę sesję','link')}</span></div>`).join(''):''}`},
+out:()=>{const a=S.items.filter(x=>x.out);return `<h2>Wyjęte</h2>`+(a.length?`${btn('putall','Odłóż wszystko ('+a.length+')','main')}${group(a).map(([b,l])=>`<h3>Wraca do kartonu ${b}</h3>${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(x.name)}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)}
+};
+function draw(top){
+ const y=$('view').scrollTop;$('phone').classList.toggle('big',ui.big);
+ $('top').innerHTML='<strong>grASIArnia</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('set',I(P.gear),'hb','aria-label="Ustawienia"');
+ $('top').className=H.length?'u':'';$('view').innerHTML=V[ui.tab]();
+ const n=S.items.filter(x=>x.out).length,t=(k,l,i)=>btn('tab:'+k,I(P[i])+l+(k==='out'&&n?`<i>${n}</i>`:''),'',ui.tab===k?'aria-current="page"':'');
+ $('nav').innerHTML=t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out');
+ let f='';if(ui.sel)f=btn('cancel','Anuluj','sec')+btn('addsel',ui.target?'Gotowe ('+ui.sel.length+')':'Dodaj do sesji ('+ui.sel.length+')','main',ui.sel.length?'':'disabled');
+ else if(ui.tab==='ses'&&ui.ses){const a=items(S.ses.find(z=>z.id===ui.ses).ids);if(a.length&&a.every(x=>x.out))f=btn('sesback','Po sesji: odłóż wszystko','main')}
+ $('foot').className=f?'foot':'';$('foot').innerHTML=f;$('nav').hidden=!!ui.sel;$('nav').style.display=ui.sel?'none':'';
+ $('view').scrollTop=top?0:y;sheet();
+}
+const pop=(name,h)=>`<div class="veil" data-veil><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(name)}">${title(name,'',btn('close',I(P.x),'ic','aria-label="Zamknij"'))}${h}</div></div>`;
+const boxTiles=(act,skip)=>`<div class="boxes">${Object.keys(S.boxes).sort().filter(b=>b!==skip).map(b=>btn(act+':'+b,b+`<small>${esc(S.boxes[b]||'bez opisu')}</small>`,'bx')).join('')}${btn(act+':new','Nowy<small>numer '+free()+'</small>','bx')}</div>`;
+function free(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!(n in S.boxes))return n}}
+const W={
+item:()=>{const x=by(ui.id);return pop(x.name,`<div class="hero">${pic(x).replace("slice","meet")}</div><p class="where">${x.out?'Teraz wyjęte. Wraca do kartonu ':'Leży w kartonie '}<b>${x.box}</b>${S.boxes[x.box]?' · '+esc(S.boxes[x.box]):''}</p>${btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}</div>`)},
+edit:()=>{const x=by(ui.id);return pop('Edytuj',`<label class="f">Nazwa<input id="nm" value="${esc(x.name)}"></label><h3>Okazja</h3><div class="chips">${['Boże Narodzenie','Wielkanoc','Noworodki'].map(t=>btn('settag:'+t,t,'chip',`aria-pressed="${x.tag===t}"`)).join('')}</div><div class="stack">${btn('save','Zapisz','main')}${btn('move','Przenieś do innego kartonu','sec')}${btn('del','Usuń','link')}</div>`)},
+move:()=>pop('Do którego kartonu?',boxTiles('moveto',by(ui.id).box)),
+choose:()=>pop('Do której sesji?',S.ses.filter(s=>!s.old).map(s=>btn('into:'+s.id,esc(s.name),'sec')).join('<div style="height:10px"></div>')+`<div class="stack">${btn('newses','Nowa sesja','main')}</div>`),
+newses:()=>pop('Nowa sesja',`<label class="f">Jak ją nazwać?<input id="nm" placeholder="np. Wielkanoc 2027"></label><div class="chips">${['Wielkanoc 2027','Komunie 2027','Noworodki'].map(t=>btn('name:'+t,t,'chip')).join('')}</div><div class="stack">${btn('makeses',ui.sel?.length?'Utwórz i dodaj ('+ui.sel.length+')':'Dalej: wybierz rzeczy','main')}</div>`),
+back:()=>{const a=ui.tab==='ses'?items(S.ses.find(z=>z.id===ui.ses).ids).filter(x=>x.out):S.items.filter(x=>x.out);return pop('Co wraca gdzie',group(a).map(([b,l])=>`<h3>Karton ${b}: ${things(l.length)}</h3><div class="shots" style="margin:0">${l.map(pic).join('')}</div>`).join('')+`<div class="stack">${btn('backok','Gotowe, odłożone','main')}</div>`)},
+add:()=>pop('Zrób zdjęcia',`<div class="cam"><svg viewBox="0 0 300 220"><rect width="300" height="220" fill="#d9cfc6"/><path d="M0 165h300v55H0z" fill="#b99c80"/><g transform="translate(85 48) scale(1.3)">${D[next().k](next().c)}</g></svg></div><div class="shots">${ui.draft.map(pic).join('')||'<span class="sim">Tu pojawią się Twoje zdjęcia.</span>'}</div><div class="stack">${btn('shot','Zrób zdjęcie',ui.draft.length?'sec':'main')}${ui.draft.length?btn('add2','Dalej: wybierz karton ('+ui.draft.length+')','main'):''}</div>`),
+add2:()=>pop('Do którego kartonu?',boxTiles('pack')),
+scan:()=>pop('Skanuj',`<div class="cam"><svg viewBox="0 0 300 250"><rect width="300" height="250" fill="#8d7359"/><path d="M40 70h220v150H40z" fill="#c59a68"/><path d="M40 70h220v20H40z" fill="#b1854f"/><rect x="105" y="108" width="90" height="90" fill="#fff"/><path d="M113 116h24v24h-24zM163 116h24v24h-24zM113 166h24v24h-24zM145 120h8v14h-8zM145 146h12v10h-12zM166 150h20v8h-20zM150 170h10v20h-10zM172 172h14v14h-14z" fill="#222"/><path d="M75 90V70h25M200 70h25v20M225 195v20h-25M100 215H75v-20" fill="none" stroke="#fff" stroke-width="5"/></svg></div><p class="where" style="margin-top:14px">Skieruj telefon na kod kartonu albo na rekwizyt.</p><p class="sim">Makieta nie ma aparatu. Wybierz, co „widzi” telefon:</p><div class="stack">${btn('seebox','Kod na kartonie 01','sec')}${btn('seeitem','Rekwizyt','sec')}</div>`),
+menu:()=>pop('Karton '+ui.box,`<div class="stack" style="margin:0">${btn('add','Dodaj zdjęcia','sec')}${btn('boxname','Zmień opis','sec')}${btn('na:Tu powstanie etykieta do druku','Drukuj etykietę','sec')}${btn('na:Tu powstanie lista do druku','Drukuj zawartość','sec')}</div>`),
+boxname:()=>pop('Opis kartonu '+ui.box,`<label class="f">Co jest w środku?<input id="nm" maxlength="40" value="${esc(S.boxes[ui.box])}"></label><div class="stack">${btn('savebox','Zapisz','main')}</div>`),
+set:()=>pop('Ustawienia',`${`<button type="button" class="sw" role="switch" data-a="big" aria-checked="${ui.big}">Większe litery<i></i></button>`}<div class="stack">${btn('na:Tu zapisze się kopia katalogu','Zapisz kopię zapasową','sec')}${btn('na:Tu będą usunięte rzeczy ze zdjęciami','Kosz','sec')}${btn('na:Tu będzie zmiana hasła','Zmień hasło','sec')}${btn('na:Tu będzie wylogowanie','Wyloguj','sec')}</div><details><summary>Zaawansowane</summary><p class="sim">Wczytanie kopii, pamięć zdjęć, ponowna analiza kolorów i wersja aplikacji.</p></details><p class="sim">Makieta z przykładowymi danymi. Zmiany znikną po odświeżeniu.</p>`)
+};
+function next(){return[{k:'jajko',c:'#d8b13f',name:'Nowe zdjęcie'},{k:'krolik',c:'#c79a72',name:'Nowe zdjęcie'},{k:'lampion',c:'#7a2a2a',name:'Nowe zdjęcie'}][ui.draft.length%3]}
+let shown=null;
+function sheet(){const s=ui.sheet;$('over').innerHTML=s?W[s]():'';if(s&&s!==shown)hush();if(s&&s!==shown)$('over').querySelector('.sheet .main,.sheet .ic')?.focus({preventScroll:true});shown=s}
+function hush(){clearTimeout(timer);$('say').innerHTML=''}
+function say(t,un){hush();$('say').innerHTML=`<div class="toast"><span>${esc(t)}</span>${un?btn('undo','Cofnij'):''}</div>`;timer=setTimeout(hush,un?8000:3500)}
+function keep(){H.push(JSON.stringify(S));if(H.length>30)H.shift()}
+function put(list,out,msg){keep();for(const x of list)x.out=out;ui.sheet=null;draw();say(msg,true)}
+const cur=()=>S.ses.find(z=>z.id===ui.ses);
+function into(s){keep();const n=ui.sel.filter(i=>!s.ids.includes(i));s.ids=[...n,...s.ids];ui.sel=null;ui.single=false;ui.target=null;ui.sheet=null;ui.q='';ui.tag='';ui.tab='ses';ui.ses=s.id;draw(true);say('Dodano do sesji: '+n.length,true)}
+function newBox(){const n=free();S.boxes[n]='';return n}
+const A={
+tab:k=>{ui.tab=k;ui.box=ui.ses=null;ui.sel=null;draw(true)},
+clear:()=>{ui.q='';ui.tag='';draw(true)},tag:t=>{ui.tag=t;draw(true)},
+select:()=>{ui.sel=[];ui.target=null;draw()},cancel:()=>{const t=ui.target;ui.sel=null;ui.target=null;if(t){ui.tab='ses';ui.ses=t}draw(true)},
+pick:i=>{i=+i;ui.sel=ui.sel.includes(i)?ui.sel.filter(z=>z!==i):[...ui.sel,i];draw()},
+addsel:()=>{if(ui.target)return into(S.ses.find(s=>s.id===ui.target));ui.sheet='choose';sheet()},
+into:i=>into(S.ses.find(s=>s.id==i)),
+one:i=>{ui.sel=[+i];ui.sheet='choose';ui.single=true;sheet()},
+item:i=>{ui.id=+i;ui.sheet='item';sheet()},edit:()=>{ui.sheet='edit';sheet()},move:()=>{ui.sheet='move';sheet()},
+flip:i=>{const x=by(i);if(Date.now()-(last[i]||0)<900)return;last[i]=Date.now();put([x],!x.out,x.out?'Odłożone do kartonu '+x.box:'Wyjęte z kartonu '+x.box)},
+settag:t=>{ui.nm=$('nm').value;by(ui.id).tag=t;sheet();$('nm').value=ui.nm},
+save:()=>{const v=$('nm').value.trim();keep();if(v)by(ui.id).name=v;ui.sheet=null;draw();say('Zapisane',true)},
+del:()=>{keep();S.items=S.items.filter(x=>x.id!==ui.id);for(const s of S.ses)s.ids=s.ids.filter(i=>i!==ui.id);ui.sheet=null;draw();say('Przeniesione do kosza',true)},
+moveto:b=>{keep();if(b==='new')b=newBox();by(ui.id).box=b;ui.sheet=null;draw();say('Przeniesione do kartonu '+b,true)},
+box:b=>{ui.tab='boxes';ui.box=b||null;draw(true)},menu:()=>{ui.sheet='menu';sheet()},boxname:()=>{ui.sheet='boxname';sheet();$('nm').focus()},
+savebox:()=>{const v=$('nm').value.trim();keep();S.boxes[ui.box]=v;ui.sheet=null;draw();say('Zapisane',true)},
+newbox:()=>{keep();const n=newBox();ui.box=n;ui.sheet='boxname';draw(true);$('nm').focus();say('Dodano karton '+n,true)},
+boxall:()=>{const a=S.items.filter(x=>x.box===ui.box),o=a.some(x=>!x.out);put(a.filter(x=>x.out!==o),o,(o?'Wyjęte: ':'Odłożone: ')+things(a.length))},
+ses:i=>{ui.tab='ses';ui.ses=+i||null;draw(true)},
+newses:()=>{if(ui.sheet!=='choose')ui.sel=null;ui.sheet='newses';sheet()},name:t=>{$('nm').value=t},
+makeses:()=>{const v=$('nm').value.trim();if(!v){$('nm').focus();return say('Wpisz nazwę albo wybierz jedną z listy')}
+ let s=S.ses.find(z=>!z.old&&fold(z.name)===fold(v));if(!s){keep();s={id:Date.now(),name:v,ids:[]};S.ses.unshift(s)}
+ if(ui.sel?.length)return into(s);A.more(s.id)},
+more:i=>{const s=S.ses.find(z=>z.id==i);ui.target=s.id;ui.sel=[...s.ids];ui.tab='find';ui.sheet=null;ui.q='';ui.tag='';draw(true)},
+repeat:i=>{keep();const o=S.ses.find(z=>z.id==i),s={id:Date.now(),name:o.name.replace(/\d{4}/,y=>+y+1),ids:[...o.ids]};S.ses.unshift(s);ui.ses=s.id;draw(true);say('Gotowa lista: '+s.name,true)},
+sesout:()=>{const a=items(cur().ids).filter(x=>!x.out);put(a,true,'Zabrane: '+things(a.length))},
+sesback:()=>{ui.sheet='back';sheet()},putall:()=>{ui.sheet='back';sheet()},
+backok:()=>{const a=ui.tab==='ses'?items(cur().ids).filter(x=>x.out):S.items.filter(x=>x.out);put(a,false,'Odłożone: '+things(a.length))},
+add:()=>{ui.draft=[];ui.sheet='add';sheet()},
+shot:()=>{const n=next();ui.draft.push({...n,bg:'#d9cfc6'});sheet()},
+add2:()=>{ui.sheet='add2';sheet()},
+pack:b=>{keep();if(b==='new')b=newBox();let id=Math.max(...S.items.map(x=>x.id));S.items.unshift(...ui.draft.map((x,i)=>({...x,id:++id,name:'Bez nazwy '+(i+1),box:b,tag:'',col:'',out:false})));const n=ui.draft.length;ui.draft=[];ui.sheet=null;ui.tab='boxes';ui.box=b;ui.sel=null;draw(true);say('Dodane do kartonu '+b+': '+n,true)},
+scan:()=>{ui.sheet='scan';sheet()},seebox:()=>{ui.sheet=null;A.box('01')},seeitem:()=>{ui.id=(S.items.find(x=>x.out)||S.items[0]).id;ui.sheet='item';sheet()},
+set:()=>{ui.sheet='set';sheet()},big:()=>{ui.big=!ui.big;draw()},na:t=>say(t),
+undo:()=>{if(!H.length)return;S=JSON.parse(H.pop());ui.sheet=null;last={};if(ui.box&&!(ui.box in S.boxes))ui.box=null;if(ui.ses&&!cur())ui.ses=null;if(ui.target&&!S.ses.some(s=>s.id===ui.target)){ui.target=null;ui.sel=null}draw();say('Cofnięte')},
+close:()=>{if(ui.single||ui.sheet==='choose'){if(ui.single)ui.sel=null;ui.single=false}ui.sheet=null;draw()}
+};
+$('phone').addEventListener('click',e=>{
+ if(e.target.hasAttribute?.('data-veil'))return A.close();
+ const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
+ const s=b.dataset.a,i=s.indexOf(':');
+ /* drugie szybkie stuknięcie nie trafia w sąsiedni rekwizyt */
+ if(s.startsWith('flip')){const t=Date.now(),near=t-(last.t||0)<500&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30;if(near)return;last.t=t;last.x=e.clientX;last.y=e.clientY}
+ i<0?A[s]():A[s.slice(0,i)](s.slice(i+1))});
+$('phone').addEventListener('input',e=>{if(e.target.id==='q'){ui.q=e.target.value;$('res').innerHTML=results();$('cl').hidden=!ui.q}});
+$('phone').addEventListener('keydown',e=>{if(e.key==='Escape'&&ui.sheet)A.close();if(e.key==='Enter'&&e.target.id==='nm')$('over').querySelector('.main').click()});
+$('reset').onclick=start;start();
+}
+</script></body></html>

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+lib/** -text
+vision/** -text
+*.png binary

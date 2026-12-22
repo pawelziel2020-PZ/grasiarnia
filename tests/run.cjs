@@ -1,0 +1,131 @@
+// Uruchomienie: node tests/run.cjs [glowne|qr|rzecz|offline]  (bez nazwy: wszystkie po kolei)
+const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID}=require('./fake.cjs')
+const out=process.env.OUT||path.join(require('os').tmpdir(),'grasiarnia-test');fs.mkdirSync(out,{recursive:true})
+let bad=0;const ok=(v,t,x='')=>{console.log((v?'ok   ':'BŁĄD ')+t+(v?'':'  '+JSON.stringify(x)));if(!v)bad++}
+const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part||part===n;let lastPage
+;(async()=>{
+ const s=await site()
+ let b=await chromium.launch(chrome)
+ /* przykładowe zdjęcia z makiety */
+ const m=await b.newPage({viewport:{width:1000,height:900},deviceScaleFactor:3});await m.goto('file:///'+(process.env.MAKIETA||path.join(__dirname,"makieta.html")));const sample=[]
+ for(const c of await m.locator('#res .card').all())sample.push({name:(await c.locator('.t').innerText()).split('\n')[0],jpg:await c.locator('.pic').first().screenshot({type:'jpeg',quality:85})})
+ await m.close()
+ const newPage=async(c,opts={})=>{
+  const ctx=await (opts.browser||b).newContext({viewport:{width:390,height:800},hasTouch:true,isMobile:true,acceptDownloads:true,permissions:opts.camera?['camera']:[]});await ctx.route('https://*.supabase.co/**',c.handle)
+  ctx.setDefaultTimeout(12000);const p=lastPage=await ctx.newPage();p.errors=[];p.on('pageerror',e=>p.errors.push(e.message));p.on('console',x=>{if(x.type()==='error'&&!/Created TensorFlow|Failed to load resource|ERR_/.test(x.text()))p.errors.push(x.text())})
+  await p.goto(s.url+(opts.sw?'':'?nosw'));return p
+ }
+ const login=async p=>{await p.fill('#em','test@example.com');await p.fill('#pw','dobre-haslo');await p.click('#login .main');await p.waitForSelector('#nav button')}
+ const text=(p,sel)=>p.locator(sel).innerText(),tap=(p,t,sel='body')=>p.locator(sel).getByRole('button',{name:t}).first().click()
+ const pause=ms=>new Promise(r=>setTimeout(r,ms)),shot=(p,n)=>p.screenshot({path:path.join(out,n+'.png')})
+ const settle=async(p,c)=>{for(let i=0;i<60;i++){if(!await p.evaluate(async()=>{const st=await import('./js/store.js');return st.status.pending}))return true;await pause(200)}return false}
+
+ const c=cloud()
+ c.old={rev:{boxes:['01','02','03','04','05'],box_names:{'01':'Bombki i wianki','02':'Króliki i jajka','03':'Zima'}},items:sample.map((x,i)=>({id:i+1,name:x.name,box:'0'+(1+i%5),photo:'p'+i,tags:[i<7?'Wielkanoc':i<15?'Boże Narodzenie':'Noworodki'],sessions:i<7?['Wielkanoc 2026']:[],colors:i===0?['#fefefe']:[],out:i===8,deleted:i===21}))}
+ sample.forEach((x,i)=>c.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg))
+ const bring=async p=>{await login(p);await tap(p,'Przenieś ze starej aplikacji');await p.waitForSelector('#res .card',{timeout:30000});await settle(p)}
+ if(run('glowne')){
+ /* ---- logowanie i przeniesienie ze starej aplikacji ---- */
+ const p=await newPage(c)
+ await p.fill('#em','test@example.com');await p.fill('#pw','zle');await p.click('#login .main');await p.waitForFunction(()=>document.querySelector('#err').textContent)
+ ok(/nie zgadza/.test(await text(p,'#err')),'złe hasło: prosty komunikat');await shot(p,'01-logowanie')
+ await login(p);await p.waitForSelector('text=Tu będą Twoje rekwizyty')
+ await tap(p,'Przenieś ze starej aplikacji');await p.waitForSelector('#res .card',{timeout:30000})
+ ok(/21 rzeczy/.test(await text(p,'#res .bar')),'przeniesienie 21 rzeczy bez kosza',await text(p,'#res .bar'))
+ ok(await settle(p,c),'wszystko wysłane');ok(c.rows.size===21+5+1&&[...c.files.keys()].filter(k=>k.startsWith('grasiarnia/')).length===42,'w chmurze: rzeczy, kartony, sesja, zdjęcia',[c.rows.size,c.files.size])
+ ok(!c.log.some(l=>/(POST|DELETE|PATCH|PUT) .*object\/asiarnia\/|(POST|PATCH|DELETE) .*rest\/v1\/asiarnia/.test(l)),'stara aplikacja tylko czytana')
+ await pause(600);await shot(p,'02-szukaj')
+
+ /* ---- szukanie i kolory ---- */
+ for(const [q,want] of [['krolik','Królik'],['bomka','Bombka'],['bombki','Bombka'],['koszyki','Koszyk'],['karton 03',''],['święta zima','']]){await p.fill('#q',q);const n=await p.locator('#res .card').count();if(want)ok((await p.locator('#res .card .t').first().innerText()).startsWith(want),'szukanie: '+q,n);else console.log('     „'+q+'” → '+n)}
+ await p.fill('#q','qwertyuiop');ok(await p.locator('text=Nic nie pasuje').count()===1,'pusty wynik');await tap(p,'Pokaż wszystko')
+ const dots=await p.locator('#view .dot').count();ok(dots>=5,'kropki kolorów',dots)
+ await p.click('#view .dot[aria-label=Czerwony]');const reds=await p.locator('#res .card .t').allInnerTexts();ok(reds.length>0&&reds.length<21,'filtr: czerwony',reds);console.log('     czerwone: '+reds.map(t=>t.split('\n')[0]).join(', '));await shot(p,'03-kolor')
+ await pause(500);await p.click('#view .dot[aria-label=Czerwony]')
+
+ /* ---- wyjmowanie, podwójne stuknięcie, cofanie ---- */
+ const outs=()=>p.evaluate(async()=>(await import('./js/store.js')).items().filter(x=>x.out).length)
+ const o0=await outs();await p.locator('#res .act').first().dblclick({delay:20});ok(await outs()===o0+1,'podwójne stuknięcie wyjmuje raz',await outs())
+ await pause(500);const cards=p.locator('#res .act');await cards.nth(1).click();await cards.nth(2).click();ok(await outs()===o0+3,'szybkie stuknięcia w różne rzeczy',await outs())
+ for(let i=0;i<3;i++){await pause(500);await p.click('#top [data-a=undo]')}ok(await outs()===o0,'trzy razy Cofnij',await outs())
+
+ /* ---- karton, Wstecz w telefonie ---- */
+ await tap(p,'Kartony','#nav');await pause(500);await shot(p,'04-kartony');await p.locator('#view .card').nth(1).click();ok(/Karton 02/.test(await text(p,'#view h2')),'otwarcie kartonu')
+ await p.locator('#view .card .open').first().click();await p.waitForSelector('.sheet .hero img[src]');await pause(300);await shot(p,'05-rzecz')
+ await p.goBack();await pause(150);ok(await p.locator('.sheet').count()===0&&/Karton 02/.test(await text(p,'#view h2')),'Wstecz zamyka okno')
+ await p.goBack();await pause(150);ok((await text(p,'#view h2')).trim()==='Kartony','Wstecz wraca do kartonów');await p.goBack();await pause(150);ok(await p.locator('#q').count()===1,'Wstecz wraca do Szukaj')
+
+ /* ---- sesja ---- */
+ await pause(500);await tap(p,'Sesje','#nav');await shot(p,'06-sesje');await p.locator('#view .link',{hasText:'Powtórz'}).click();ok(/Wielkanoc 2027/.test(await text(p,'#view h2')),'powtórzona sesja 2027')
+ await p.locator('#view .item').first().click();await pause(500);ok(/1 z 7/.test(await text(p,'#view')),'odhaczenie');await shot(p,'07-sesja')
+ await tap(p,'Zabierz wszystko naraz');await pause(500);await tap(p,'Po sesji: odłóż wszystko');await shot(p,'08-co-wraca');await tap(p,'Gotowe, odłożone');ok(await outs()===o0,'po sesji wszystko wróciło',await outs())
+ await pause(500);await tap(p,'Sesje','#nav');await tap(p,'Przygotuj nową sesję');await p.locator('.sheet .chip').nth(3).click();await tap(p,'Dalej: wybierz rzeczy','.sheet');await p.locator('#res .card').nth(0).click();await p.locator('#res .card').nth(3).click();await shot(p,'09-wybieranie');await tap(p,/Gotowe \(2\)/);ok(/0 z 2/.test(await text(p,'#view')),'nowa sesja z 2 rzeczami')
+
+ /* ---- dodawanie z galerii z podpowiedzią ---- */
+ await pause(500);await tap(p,'Dodaj','#top');await shot(p,'10-dodaj')
+ await p.setInputFiles('#files',sample.slice(0,3).map((x,i)=>({name:i+'.jpg',mimeType:'image/jpeg',buffer:x.jpg})));await p.waitForFunction(()=>document.querySelectorAll('#strip button').length===3)
+ await tap(p,/Dalej: wybierz karton \(3\)/);await shot(p,'11-karton');await p.locator('.sheet .bx').nth(4).click()
+ await p.waitForFunction(()=>[...document.querySelectorAll('.rev input')].every(i=>i.value));ok(await p.locator('.rev input').first().inputValue()==='Króliczek pluszowy','AI podpowiada nazwę')
+ ok((await p.locator('.rev').first().locator('.chip').allInnerTexts()).some(t=>t.startsWith('Wielkanoc')),'tag dopasowany do istniejącego „Wielkanoc”');await p.locator('.rev input').first().fill('Mój królik');await shot(p,'12-nazwy')
+ await tap(p,/Gotowe, dodaj \(3\)/);await p.waitForSelector('.sheet',{state:'detached'});ok(/Karton 05/.test(await text(p,'#view h2'))&&await p.locator('text=Mój królik').count()>0,'dodane do kartonu 05')
+ ok(await settle(p),'nowe zdjęcia wysłane');const n1=c.files.size;await p.click('#top [data-a=undo]');await settle(p);await pause(1500);ok(c.files.size===n1-6,'cofnięcie usuwa też pliki',[n1,c.files.size])
+
+ /* ---- słaby internet ---- */
+ c.down=true;await pause(300);await tap(p,'Szukaj','#nav');const t0=Date.now();await p.locator('#res .act').first().click();await p.waitForSelector('.toast');ok(Date.now()-t0<700,'stuknięcie bez sieci natychmiast',Date.now()-t0)
+ await pause(1500);ok(/Słaby internet/.test(await text(p,'#net')),'komunikat o słabym internecie',await text(p,'#net'))
+ await tap(p,'Dodaj','#top');await p.setInputFiles('#files',{name:'x.jpg',mimeType:'image/jpeg',buffer:sample[5].jpg});await p.waitForSelector('#next button');await tap(p,/wybierz karton/);await p.locator('.bx').first().click();await tap(p,/Gotowe, dodaj/);await p.waitForSelector('.sheet',{state:'detached'});ok(await p.locator('text=Bez nazwy').count()>0,'dodanie bez sieci')
+ await p.reload();await p.waitForSelector('#nav button');ok(await p.locator('text=Bez nazwy: 1 rzecz').count()===1,'po ponownym uruchomieniu dane są w telefonie')
+ c.down=false;await p.evaluate(async()=>(await import('./js/store.js')).later());ok(await settle(p),'po powrocie sieci wysłane')
+ await p.click('[data-a=nameless]');await p.waitForFunction(()=>document.querySelector('.rev input')?.value);await tap(p,'Zapisz','.sheet');ok(await p.locator('text=Bez nazwy:').count()===0,'nazwanie później')
+
+ /* ---- drugie urządzenie ---- */
+ const p2=await newPage(c);await login(p2);await p2.waitForSelector('#res .card');const id=await p.evaluate(async()=>(await import('./js/store.js')).items()[0].id)
+ const set=(pg,s)=>pg.evaluate(async([id,s])=>{const st=await import('./js/store.js');st.change([{kind:'item',id,set:s}]);await st.sync()},[id,s])
+ await set(p,{name:'Z telefonu 1'});await set(p2,{out:true});await settle(p2);await p.evaluate(async()=>(await import('./js/store.js')).sync());await pause(300)
+ const both=await p.evaluate(async id=>{const x=(await import('./js/store.js')).get('item',id);return [x.name,x.out]},id);ok(both[0]==='Z telefonu 1'&&both[1]===true,'zmiany z dwóch urządzeń się łączą',both);ok(!p2.errors.length,'drugie urządzenie bez błędów',p2.errors);await p2.context().close()
+
+ /* ---- PDF, kopia ---- */
+ const save=async(n)=>{const [d]=await Promise.all([p.waitForEvent('download'),p.click('.sheet a.main')]);const f=path.join(out,n);await d.saveAs(f);return f}
+ await pause(500);await p.click('[data-a="sheet:set"]');await shot(p,'13-ustawienia');await tap(p,'Drukuj etykiety i listy','.sheet');await shot(p,'14-drukuj')
+ await tap(p,/Etykiety z kodem/);await p.waitForSelector('.sheet a.main',{timeout:20000});ok(fs.statSync(await save('etykiety.pdf')).size>5000,'PDF etykiet')
+ await p.click('[data-a=close]');await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,'Drukuj etykiety i listy','.sheet');await tap(p,/Lista zawartości/);await p.waitForSelector('.sheet a.main',{timeout:30000});ok(fs.statSync(await save('zawartosc.pdf')).size>20000,'PDF zawartości');await p.click('[data-a=close]')
+ await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,'Zapisz kopię zapasową','.sheet');await p.waitForSelector('.sheet a.main',{timeout:30000});const zip=await save('kopia.zip');await p.click('[data-a=close]')
+ const c3=cloud(),p3=await newPage(c3);await login(p3);await p3.waitForSelector('text=Tu będą');await p3.setInputFiles('#zips',zip);await p3.waitForSelector('#res .card',{timeout:30000});ok(/22 rzeczy/.test(await text(p3,'#res .bar')),'kopia wczytana na pustym koncie',await text(p3,'#res .bar'))
+ const sess=await p3.evaluate(async()=>(await import('./js/store.js')).sessions().map(s=>s.name+':'+s.items.length));ok(sess.length===3,'sesje z kopii',sess)
+ if(process.env.STARY_ZIP){const c4=cloud(),p4=await newPage(c4);await login(p4);await p4.waitForSelector('text=Tu będą');await p4.setInputFiles('#zips',process.env.STARY_ZIP.split(';'));await p4.waitForSelector('#res .card',{timeout:30000});ok(true,'kopia ze starej aplikacji: '+await text(p4,'#res .bar'));await p4.context().close()}
+ await p3.setInputFiles('#zips',{name:'zly.zip',mimeType:'application/zip',buffer:Buffer.from('nic')});await p3.waitForSelector('.toast');ok(/kopii/.test(await text(p3,'.toast')),'zły plik: prosty komunikat',await text(p3,'.toast'));await p3.context().close()
+
+ /* ---- kosz ---- */
+ await pause(500);await p.locator('#res .open').first().click();await tap(p,'Edytuj','.sheet');await pause(400);await shot(p,'15-edycja');await tap(p,'Usuń','.sheet');const f0=c.files.size;await pause(500);await p.click('[data-a="sheet:set"]');await tap(p,/^Kosz/,'.sheet');await tap(p,'Opróżnij kosz','.sheet');await pause(500);await tap(p,/Tak, usuń/);await pause(2500);ok(c.files.size===f0-2,'opróżniony kosz usuwa pliki',[f0,c.files.size])
+ await p.click('[data-a="sheet:set"]');await pause(500);await p.click('.sw');await p.click('[data-a=close]');await pause(300);await shot(p,'16-duze-litery')
+ ok(!p.errors.length,'brak błędów w konsoli',p.errors)
+ }
+ await b.close()
+
+ /* ---- kamera: kod kartonu 05 i rozpoznawanie rekwizytu ---- */
+ for(const kind of ['qr','rzecz'].filter(run)){
+ b=await chromium.launch(chrome);const q=await b.newPage();await q.goto(s.url+'?nosw');await q.addScriptTag({url:'lib/qrcode.js'})
+ const video=async(name,draw)=>{const url=await q.evaluate(draw.fn,draw.arg);const f=path.join(out,kind+'-'+name);fs.writeFileSync(f+'.png',Buffer.from(url.split(',')[1],'base64'));execFileSync('ffmpeg',['-y','-loglevel','error','-loop','1','-i',f+'.png','-t','1','-r','10','-pix_fmt','yuvj420p','-q:v','2',f+'.mjpeg']);return f+'.mjpeg'}
+ const code=kind==='qr'&&await video('qr',{fn:()=>{const c=document.createElement('canvas');c.width=1280;c.height=960;const g=c.getContext('2d');g.fillStyle='#c59a68';g.fillRect(0,0,1280,960);const q=qrcode(0,'M');q.addData('Asiarnia:05');q.make();const n=q.getModuleCount(),z=10;g.fillStyle='#fff';g.fillRect(480,300,(n+8)*z,(n+8)*z);g.fillStyle='#111';for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))g.fillRect(480+(k+4)*z,300+(r+4)*z,z,z);return c.toDataURL()}})
+ const prop=kind==='rzecz'&&await video('rekwizyt',{fn:async u=>{const i=new Image();i.src=u;await i.decode();const c=document.createElement('canvas');c.width=1280;c.height=960;const g=c.getContext('2d');g.fillStyle='#ddd8d2';g.fillRect(0,0,1280,960);g.drawImage(i,240,80,800,800);return c.toDataURL()},arg:'data:image/jpeg;base64,'+sample[1].jpg.toString('base64')});await b.close()
+ {const feed=code||prop
+  const cam=await chromium.launch({...chrome,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture='+feed]})
+  const w=await newPage(c,{browser:cam,camera:true});await bring(w);await tap(w,'Skanuj','#nav')
+  if(kind==='qr'){await w.waitForFunction(()=>/Karton 05/.test(document.querySelector('#view h2')?.textContent||''),null,{timeout:15000}).then(()=>ok(true,'kod QR „Asiarnia:05” otwiera karton 05'),()=>ok(false,'kod QR'))}
+  else{
+   await w.waitForFunction(()=>document.querySelector('#cam video')?.videoWidth);await pause(500);await shot(w,'17-skaner');c.match=0;await tap(w,'Rozpoznaj rekwizyt');await w.waitForFunction(()=>!/Rozpoznaję/.test(document.querySelector('.sheet h2')?.textContent),null,{timeout:90000}).catch(()=>{});console.log('     wynik (wśród wyjętych): '+(await text(w,'.sheet h2')));await shot(w,'18-wynik')
+   if(await w.locator('[data-a=guessall]').count()){c.match=1;await tap(w,'Szukaj we wszystkich');await w.waitForFunction(()=>!/Rozpoznaję/.test(document.querySelector('.sheet h2')?.textContent),null,{timeout:90000}).catch(()=>{})}
+   const got=await text(w,'.sheet h2');ok(got===sample[1].name||got==='Króliczek pluszowy'||/Królik/.test(got),'rozpoznany rekwizyt: '+got,sample[1].name)
+   ok((c.lastAi.references||[]).length>0&&c.lastAi.references.every(r=>r.length<125000)&&c.lastAi.photo.length<420000,'zdjęcia do AI mieszczą się w limicie')
+   await w.goto(s.url+'?nosw');await w.waitForSelector('#nav button');await tap(w,'Dodaj','#top');await tap(w,'Aparat','.sheet');await w.waitForFunction(()=>document.querySelector('#cam video')?.videoWidth);await pause(300)
+   for(let i=0;i<3;i++){await w.click('[data-a=snap]');await pause(150)}await w.waitForFunction(()=>document.querySelectorAll('#strip button').length===3,null,{timeout:8000}).then(()=>ok(true,'trzy szybkie zdjęcia z aparatu'),()=>ok(false,'trzy szybkie zdjęcia'));await shot(w,'19-aparat')
+   await w.reload();await w.waitForSelector('#nav button');await pause(500);await tap(w,'Dodaj','#top');ok(await w.locator('#strip button').count()===3,'niedokończone zdjęcia nie giną')
+  }
+  ok(!w.errors.length,'skaner bez błędów ('+kind+')',w.errors);await cam.close()
+ }}
+
+ /* ---- start zupełnie bez internetu ---- */
+ if(run('offline')){b=await chromium.launch(chrome);const w=await newPage(c,{sw:true});await bring(w);await w.evaluate(()=>navigator.serviceWorker.ready);await pause(1500);await w.reload();await w.waitForSelector('#res .card');await pause(800)
+ await w.context().setOffline(true);c.down=true;const t1=Date.now();await w.reload();await w.waitForSelector('#res .card img[src]',{timeout:8000}).then(()=>ok(true,'start bez internetu w '+(Date.now()-t1)+' ms'),()=>ok(false,'start bez internetu'));ok(/Bez internetu/.test(await text(w,'#net')),'informacja o braku internetu');await shot(w,'20-offline');await b.close()}
+ s.close();console.log(bad?'\nNieudane: '+bad:'\nWszystko przeszło');process.exit(bad?1:0)
+})().catch(async e=>{console.error(String(e).slice(0,700),e.stack.match(/run.cjs:\d+/)?.[0],lastPage?.errors);await lastPage?.screenshot({path:path.join(out,'awaria-'+(part||'')+'.png')}).catch(()=>{});process.exit(2)})
