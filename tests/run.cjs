@@ -1,4 +1,4 @@
-// Uruchomienie: node tests/run.cjs [glowne|kolory|qr|rzecz|offline|wersja]  (bez nazwy: wszystkie po kolei)
+// Uruchomienie: node tests/run.cjs [glowne|komputer|kolory|qr|rzecz|offline|wersja]  (bez nazwy: wszystkie po kolei)
 const {chromium}=require('playwright-core'),fs=require('fs'),path=require('path'),{execFileSync}=require('child_process'),{site,cloud,UID,next}=require('./fake.cjs')
 const out=process.env.OUT||path.join(require('os').tmpdir(),'grasiarnia-test');fs.mkdirSync(out,{recursive:true})
 let bad=0;const ok=(v,t,x='')=>{console.log((v?'ok   ':'BŁĄD ')+t+(v?'':'  '+JSON.stringify(x)));if(!v)bad++}
@@ -122,17 +122,38 @@ const chrome={channel:'chrome',headless:true},part=process.argv[2],run=n=>!part|
  await p.click('[data-a="sheet:set"]');await pause(500);await p.click('.sw');await p.click('[data-a=close]');await pause(300);await shot(p,'16-duze-litery')
  ok(!p.errors.length,'brak błędów w konsoli',p.errors)
  }
+ if(run('komputer')){
+ /* ---- układ na komputer: równe krawędzie, rozsądne przyciski, wszystko widoczne ---- */
+ const k=cloud();k.old=c.old;sample.forEach((x,i)=>k.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg));const p=await newPage(k);await p.setViewportSize({width:1920,height:1080});await shot(p,'k0-logowanie');await bring(p)
+ await p.evaluate(async()=>{const s=await import('./js/store.js'),a=s.items();s.change([{kind:'item',id:a[1].id,set:{out:true}},{kind:'item',id:a[4].id,set:{out:true}},{kind:'session',id:'s-kom',set:{name:'Komunie 2027',items:a.slice(3,9).map(x=>x.id),done:false,at:9e12}},{kind:'session',id:'s-stara',set:{name:'Boże Narodzenie 2025',items:a.slice(1,4).map(x=>x.id),done:true,at:1}}])})
+ const nice=async n=>{await pause(500);await shot(p,n);const r=await p.evaluate(()=>{
+   const vis=e=>{const r=e.getBoundingClientRect();return r.width&&r.height},v=document.querySelector('#view'),L=v.getBoundingClientRect().left+33
+   const off=[...v.children].filter(e=>vis(e)).map(e=>[e.className||e.tagName,Math.round(e.getBoundingClientRect().left-L)]).filter(x=>Math.abs(x[1])>6)
+   const root=document.querySelector('.sheet')||document.querySelector('#app'),huge=[...root.querySelectorAll('.main,.sec,.act,.chip,nav button')].filter(vis).filter(e=>{const r=e.getBoundingClientRect();return r.height>60||r.width>430}).map(e=>e.textContent)
+   return {off,huge,wide:v.scrollWidth-v.clientWidth}});ok(!r.off.length&&!r.huge.length&&r.wide<=0,'komputer '+n,r)}
+ const tab=async(t,n)=>{await pause(460);await p.click(`#nav [data-a="tab:${t}"]`);await nice(n)}
+ for(const [w,h] of [[1920,1080],[1366,700],[940,620]]){const z=w+'-';await p.setViewportSize({width:w,height:h});await tab('find','k-'+z+'szukaj')
+  await pause(460);await p.locator('#res .open').first().click();await nice('k-'+z+'rzecz');ok(await p.evaluate(()=>{const s=document.querySelector('.sheet').getBoundingClientRect();return [...document.querySelectorAll('.sheet button')].every(b=>b.getBoundingClientRect().bottom<=s.bottom&&s.bottom<=innerHeight)}),'komputer '+w+': przyciski rzeczy widoczne');await p.click('[data-a=close]')
+  await tab('boxes','k-'+z+'kartony');await tab('ses','k-'+z+'sesje');await tab('out','k-'+z+'wyjete')}
+ await p.setViewportSize({width:1600,height:900});await tab('boxes','k-kartony');await pause(460);await p.locator('.card').first().click();await nice('k-karton');await tab('ses','k-ses');await pause(460);await p.click('[data-a="ses:s-kom"]');await nice('k-sesja')
+ await pause(460);await p.click('[data-a=change]');await nice('k-wybieranie');await p.click('[data-a=cancel]')
+ await tab('find','k-f');await pause(460);await p.locator('#res .open').first().click();await pause(460);await tap(p,'Edytuj','.sheet');await nice('k-edycja');await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await nice('k-probnik');for(let i=0;i<4&&await p.locator('.sheet').count();i++){await pause(460);await p.click('[data-a=close]')}
+ await p.click('#top [data-a="sheet:set"]');await nice('k-ustawienia');await p.click('[data-a=close]');await pause(460);await p.click('#top [data-a=add]');await nice('k-dodaj');await p.click('[data-a=close]')
+ await p.evaluate(()=>{document.querySelector('#view').scrollTop=400});await pause(200);await shot(p,'k-przewiniete')
+ await p.evaluate(()=>localStorage.setItem('grasiarnia-big','1'));await tab('find','k-duze');await p.evaluate(()=>localStorage.removeItem('grasiarnia-big'))
+ ok(!p.errors.length,'komputer: brak błędów w konsoli',p.errors)
+ }
  if(run('kolory')){
  /* ---- próbnik i własne kolory ---- */
  const k=cloud();k.old=c.old;sample.forEach((x,i)=>k.files.set(`asiarnia/${UID}/p${i}/full.jpg`,x.jpg));const p=await newPage(k);await bring(p)
  const st=f=>p.evaluate(f),own=()=>st(async()=>(await import('./js/store.js')).colors().map(x=>x.name+' '+x.hex)),of=()=>p.evaluate(async i=>(await import('./js/store.js')).get('item',i).colors,id)
  await p.fill('#q','miś');const id=(await p.locator('#res .open').first().getAttribute('data-a')).slice(5);await p.locator('#res .open').first().click();const c0=await of()
- await pause(460);await tap(p,'Edytuj','.sheet');await p.fill('#nm','Miś testowy');await p.fill('#tg','Testowe');await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await p.waitForFunction(()=>/Dotknij/.test(document.querySelector('#found').textContent))
+ await pause(460);await tap(p,'Edytuj','.sheet');await p.fill('#nm','Miś testowy');await p.fill('#tg','Testowe');await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await p.waitForFunction(()=>/Dotknij|Kliknij/.test(document.querySelector('#found').textContent))
  ok(await p.locator('#pickuse').isDisabled(),'przed wyborem przyciski nieaktywne')
  // znany kolor w znanym miejscu: lewa połowa szałwiowa, prawa czerwona
  await p.evaluate(async i=>{const s=await import('./js/store.js'),c=document.createElement('canvas');c.width=1200;c.height=900;const g=c.getContext('2d');g.fillStyle='#9caf88';g.fillRect(0,0,600,900);g.fillStyle='#d83633';g.fillRect(600,0,600,900);window.proba=await new Promise(r=>c.toBlob(r,'image/jpeg',.95));const n=await s.addPhoto(proba,proba);s.change([{kind:'item',id:i,set:{photo:n}}])},id)
  await pause(460);await p.click('[data-a=close]');ok(await p.locator('#nm').inputValue()==='Miś testowy'&&await p.locator('#tg').inputValue()==='Testowe','powrót nie gubi wpisanego tekstu')
- const go=async(fx,fy=.5)=>{await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await p.waitForFunction(()=>/Dotknij/.test(document.querySelector('#found').textContent));const r=await p.locator('#photo').boundingBox();await p.mouse.move(r.x+r.width*.5,r.y+r.height*.5);await p.mouse.down();await p.mouse.move(r.x+r.width*fx,r.y+r.height*fy,{steps:4});return r}
+ const go=async(fx,fy=.5)=>{await pause(460);await tap(p,'Pobierz ze zdjęcia','.sheet');await p.waitForFunction(()=>/Dotknij|Kliknij/.test(document.querySelector('#found').textContent));const r=await p.locator('#photo').boundingBox();await p.mouse.move(r.x+r.width*.5,r.y+r.height*.5);await p.mouse.down();await p.mouse.move(r.x+r.width*fx,r.y+r.height*fy,{steps:4});return r}
  await go(.25);await shot(p,'29-probnik');await p.mouse.up();ok(!await p.locator('#picknew').isDisabled()&&/Najbliższy/.test(await text(p,'#found')),'szałwiowy to nowy odcień',await text(p,'#found'))
  const fits=[];for(const [w,h] of [[390,800],[320,568],[740,360]]){await p.setViewportSize({width:w,height:h});await pause(80);fits.push(await st(()=>Math.max(...[...document.querySelectorAll('.sheet button')].map(e=>e.getBoundingClientRect().bottom))<=innerHeight&&document.querySelector('#photo').getBoundingClientRect().height>100))}ok(fits.every(Boolean),'próbnik mieści się na ekranie',fits);await p.setViewportSize({width:390,height:800})
  await pause(460);await tap(p,'Zapisz jako nowy kolor');await p.fill('#nm','zielony');await pause(460);await tap(p,'Zapisz kolor');await shot(p,'36-powtorzona');ok(/już jest/.test(await text(p,'#wrong')),'nazwa nie może się powtórzyć')

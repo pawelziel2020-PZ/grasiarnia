@@ -82,8 +82,8 @@ find(){
  if(!all.length)return !store.status.ready?`<div class="empty"><b>Wczytuję Twoje rzeczy…</b></div>`:`<div class="empty"><b>Tu będą Twoje rekwizyty</b>Zacznij od przeniesienia rzeczy ze starej aplikacji albo dodaj pierwsze zdjęcia.<div class="stack">${btn('oldapp','Przenieś ze starej aplikacji','main')}${btn('add','Dodaj zdjęcia','sec')}</div></div>`
  const used=new Set(all.flatMap(x=>x.colors||[])),tags=allTags().slice(0,14),none=all.filter(x=>!x.name).length
  return `${ui.sel?`<h2>${ui.target?'Co zabierasz?':'Stuknij zdjęcia'}</h2>`:''}<div class="find">${I(P.find)}<input id="q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Czego szukasz?" aria-label="Czego szukasz?" value="${esc(ui.q)}">${btn('clearq',I(P.x),'hb','aria-label="Wyczyść" id="cl"'+(ui.q?'':' hidden'))}</div>
- <div class="dots row" style="margin-top:10px" role="group" aria-label="Kolory">${dots('color',allColors().filter(c=>used.has(c)||ui.colors.includes(c)),ui.colors)}</div>
- ${tags.length?`<div class="chips row" style="margin-top:0">${['',...tags].map(t=>btn('tag:'+t,esc(t||'Wszystko'),'chip',`aria-pressed="${t?sameTag(ui.tag,t):!ui.tag}"`)).join('')}</div>`:''}
+ <div class="filters"><div class="dots row" style="margin-top:10px" role="group" aria-label="Kolory">${dots('color',allColors().filter(c=>used.has(c)||ui.colors.includes(c)),ui.colors)}</div>
+ ${tags.length?`<div class="chips row" style="margin-top:0">${['',...tags].map(t=>btn('tag:'+t,esc(t||'Wszystko'),'chip',`aria-pressed="${t?sameTag(ui.tag,t):!ui.tag}"`)).join('')}</div>`:''}</div>
  ${none&&!ui.sel?btn('nameless',`<span>Bez nazwy: ${things(none)}</span>Nazwij`,'notice'):''}<div id="res">${results()}</div>`
 },
 boxes(){
@@ -93,28 +93,30 @@ boxes(){
   return title(boxFull(ui.box),'box:',btn('menu',I(P.dots),'ic','aria-label="Więcej o kartonie"'))+(a.length?`<div class="bar"><span>${things(a.length)}${inn<a.length?', wyjęte: '+(a.length-inn):''}</span>${btn('boxall',inn?'Wyjmij wszystkie':'Odłóż wszystkie','link')}</div>`+grid(a):`<div class="empty"><b>Karton jest pusty</b><div class="stack">${btn('add','Dodaj zdjęcia','main')}</div></div>`)
  }
  const b=store.boxes()
- return `<h2>Kartony</h2>${b.length?`<div class="grid">${b.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,`<span class="mos">${a.slice(0,4).map(pic).join('')}</span><span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
+ return `<h2>Kartony</h2>${b.length?`<div class="grid">${b.map(k=>{const a=all.filter(x=>x.box===k.id),o=a.filter(x=>x.out).length;return btn('box:'+k.id,`<span class="mos">${a.slice(0,4).map(pic).join('')}</span><span class="t">${k.id}${k.name?' · '+esc(k.name):''}<small>${!a.length?'Pusty':o?'Wyjęte: '+o+' z '+a.length:things(a.length)}</small></span>`,'card')}).join('')}</div>`:'<div class="empty"><b>Nie ma jeszcze kartonów</b></div>'}<div class="stack tools">${btn('newbox','Nowy karton','sec')}${b.length?btn('print:','Drukuj etykiety i listy','sec'):''}</div>`
 },
 ses(){
  const s=cur()
  if(s){
   const a=listItems(s),o=a.filter(x=>x.out).length
-  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}</h3>${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(label(x))}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${!!x.out}"`)).join('')}`).join('')}<div class="stack">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
+  return title(s.name,'ses:',btn('sesmenu',I(P.dots),'ic','aria-label="Więcej o sesji"'))+(a.length?`<div aria-live="polite">Zabrane <b>${o} z ${a.length}</b></div><div class="prog"><i style="width:${100*o/a.length}%"></i></div>${group(a).map(([b,l])=>`<h3>${esc(boxFull(b))}</h3><div class="list">${l.map(x=>btn('flip:'+x.id,pic(x)+`<span class="n">${esc(label(x))}</span><span class="tick">${I(P.ok,22)}</span>`,'item '+(x.out?'done':''),`aria-pressed="${!!x.out}"`)).join('')}</div>`).join('')}<div class="stack">${o<a.length?btn('sesout','Zabierz wszystko naraz','sec'):''}${btn('change','Dodaj lub usuń rzeczy','sec')}</div>`:`<div class="empty"><b>Lista jest pusta</b>Wybierz rzeczy, które zabierasz.<div class="stack">${btn('change','Wybierz rzeczy','main')}</div></div>`)
  }
  const all=store.sessions(),now=all.filter(s=>!s.done),old=all.filter(s=>s.done)
  const line=(s,note)=>{const a=listItems(s);return btn('ses:'+s.id,(a[0]?pic(a[0]):'<span class="pic"></span>')+`<span><b>${esc(s.name)}</b>${note(a)}</span>`,'ses')}
- return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${now.length?'<h3>Teraz</h3>'+now.map(s=>line(s,a=>a.length?'Zabrane '+a.filter(x=>x.out).length+' z '+a.length:'Lista jest pusta')).join(''):''}${old.length?'<h3>Poprzednie</h3>'+old.map(s=>line(s,a=>things(a.length))+btn('repeat:'+s.id,'Powtórz: '+esc(s.name),'link" style="margin:-4px 0 14px 8px')).join(''):''}`
+ return `<h2>Sesje</h2>${btn('newses','Przygotuj nową sesję','main')}${now.length?'<h3>Teraz</h3><div class="list">'+now.map(s=>line(s,a=>a.length?'Zabrane '+a.filter(x=>x.out).length+' z '+a.length:'Lista jest pusta')).join('')+'</div>':''}${old.length?'<h3>Poprzednie</h3><div class="list">'+old.map(s=>'<div>'+line(s,a=>things(a.length))+btn('repeat:'+s.id,'Powtórz: '+esc(s.name),'link" style="margin:-4px 0 14px 8px')+'</div>').join('')+'</div>':''}`
 },
 out(){
  const a=outItems()
- return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${group(a).map(([b,l])=>`<h3>Wraca do: ${esc(boxFull(b))}</h3>${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
+ return `<h2>Wyjęte</h2>`+(a.length?`${btn('back','Odłóż wszystko ('+a.length+')','main')}${group(a).map(([b,l])=>`<h3>Wraca do: ${esc(boxFull(b))}</h3><div class="list">${l.map(x=>`<div class="item">${pic(x)}<span class="n">${esc(label(x))}</span>${btn('flip:'+x.id,'Odłóż','link')}</div>`).join('')}</div>`).join('')}`:`<div class="empty"><b>Wszystko jest w kartonach</b>Tu zobaczysz rzeczy zabrane na sesję.</div>`)
 }}
 
 /* ---------- okna ---------- */
 const boxTiles=(act,skip)=>`<div class="boxes">${store.boxes().filter(b=>b.id!==skip).map(b=>btn(act+':'+b.id,b.id+`<small>${esc(b.name||'bez opisu')}</small>`,'bx')).join('')}${freeBox()?btn(act+':new','Nowy<small>numer '+freeBox()+'</small>','bx'):''}</div>`
+// Kolory i tagi obok zdjęcia, tylko na dużym ekranie.
+const facts=x=>{const c=(x.colors||[]).filter(colorHex),t=x.tags||[];return c.length||t.length?`<div class="facts">${c.map(k=>`<span>${swatch(colorHex(k))}${esc(colorName(k))}</span>`).join('')}${t.map(k=>`<span class="tg">${esc(k)}</span>`).join('')}</div>`:''}
 function freeBox(){for(let i=1;i<100;i++){const n=String(i).padStart(2,'0');if(!store.get('box',n))return n}}
 const W={
-item(){const x=store.get('item',ui.id),scan=ui.scanned;return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?scan?'Wraca do: ':'Teraz wyjęte. Wraca do: ':scan?'Jest już odłożone: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${scan?x.out?btn('packup','Zapakuj do '+x.box,'main'):btn('scan','Skanuj dalej','main'):btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?(scan?'Zapakuj do innego kartonu':'Odłóż do innego kartonu'):'Przenieś do innego kartonu','sec')}</div></div>`,'fit')},
+item(){const x=store.get('item',ui.id),scan=ui.scanned;return pop(label(x),`<div class="hero"><img alt="${esc(label(x))}" data-full="${esc(x.photo)}"></div><div class="side"><p class="where">${x.out?scan?'Wraca do: ':'Teraz wyjęte. Wraca do: ':scan?'Jest już odłożone: ':'Leży tu: '}<b>${esc(boxFull(x.box))}</b></p>${facts(x)}${scan?x.out?btn('packup','Zapakuj do '+x.box,'main'):btn('scan','Skanuj dalej','main'):btn('flip:'+x.id,x.out?'Odłóż do kartonu '+x.box:'Wyjmij','main')}<div class="stack pair">${btn('one:'+x.id,'Dodaj do sesji','sec')}${btn('edit','Edytuj','sec')}${btn('sheet:move',x.out?(scan?'Zapakuj do innego kartonu':'Odłóż do innego kartonu'):'Przenieś do innego kartonu','sec')}</div></div>`,'fit thing')},
 edit(){const x=store.get('item',ui.id),e=ui.edit,tags=[...e.tags,...allTags().filter(t=>!e.tags.some(k=>sameTag(k,t)))].slice(0,Math.max(16,e.tags.length));return pop('Edytuj',`<div class="rev" style="padding:0;background:none">${pic(x)}<div>${btn('onephoto','Zmień zdjęcie','sec')}</div></div>${field('Nazwa',e.name,'maxlength="90"')}${btn('hint','Podpowiedz nazwę','link')}<h3>Kolor</h3><div class="dots wrap">${dots('ecolor',allColors(),e.colors)}</div>${btn('picker','Pobierz ze zdjęcia','link')}<h3>Okazja i rodzaj</h3><div class="chips">${tags.map(t=>btn('etag:'+t,esc(t),'chip',`aria-pressed="${e.tags.includes(t)}"`)).join('')}</div><label class="f">Własne słowo<input id="tg" autocomplete="off" maxlength="40" placeholder="np. Komunia" value="${esc(e.word||'')}"></label><div class="stack">${btn('del','Usuń tę rzecz','link')}</div><div class="stick">${btn('save','Zapisz','main')}</div>`)},
 picker:()=>pop('Pobierz kolor',`<div class="hero pick" id="pick"><canvas id="photo" role="img" aria-label="Zdjęcie rzeczy"></canvas><canvas id="loupe" width="132" height="132" hidden></canvas></div><p class="where found" id="found" role="status">Wczytuję zdjęcie…</p><div class="stack" style="margin:0">${btn('pickuse','Użyj tego koloru','main','id="pickuse" disabled')}${btn('picknew','Zapisz jako nowy kolor','sec','id="picknew" disabled')}</div>`,'fit'),
 newcolor:()=>pop('Nowy kolor',`<p class="where found">${swatch(ui.pick)}<span>Pokaże się przy wyszukiwarce, a nowe zdjęcia dostaną go same.</span></p>${field('Jak go nazwać?','','maxlength="24" placeholder="np. Szałwiowy"')}<p id="wrong" class="wrong" role="alert"></p><div class="stack">${btn('makecolor','Zapisz kolor','main')}</div>`),
@@ -189,11 +191,11 @@ function draw(top){
  $('top').innerHTML='<strong>grASIArnia</strong>'+(H.length?btn('undo',I(P.undo,22)+'Cofnij','hb undo'):'')+btn('add',I(P.plus,22)+'Dodaj','hb dark')+btn('sheet:set',I(P.gear),'hb','aria-label="Ustawienia"')
  $('top').className=H.length?'u':'';v.innerHTML=V[ui.tab]()
  const n=outItems().length,t=(k,l,i)=>btn('tab:'+k,I(P[i])+l+(k==='out'&&n?`<i>${n}</i>`:''),'',ui.tab===k?'aria-current="page"':'')
- $('nav').innerHTML=t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')
+ $('nav').innerHTML='<strong>grASIArnia</strong>'+t('find','Szukaj','find')+t('boxes','Kartony','box')+btn('scan',I(P.scan)+'Skanuj','scan')+t('ses','Sesje','cal')+t('out','Wyjęte','out')
  let f=''
  if(ui.sel)f=btn('cancel','Anuluj','sec')+btn('addsel',ui.target?'Gotowe ('+ui.sel.length+')':'Dodaj do sesji ('+ui.sel.length+')','main',ui.sel.length||ui.target?'':'disabled')
  else if(ui.tab==='ses'&&ui.ses&&listItems(cur()).some(x=>x.out))f=btn('back','Po sesji: odłóż wszystko',listItems(cur()).every(x=>x.out)?'main':'sec" style="flex:1')
- $('foot').className=f?'foot':'';$('foot').innerHTML=f;$('nav').style.display=ui.sel?'none':''
+ $('foot').className=f?'foot':'';$('foot').innerHTML=f;$('nav').style.display=ui.sel?'none':'';$('nav').inert=!!ui.sel
  v.scrollTop=top?0:y;pictures(v);net()
  if(focus&&document.activeElement===document.body)document.querySelector(`#app [data-a="${CSS.escape(focus)}"]`)?.focus({preventScroll:true})
  sheet();route()
@@ -510,7 +512,7 @@ async function pickColor(){
  box.onpointerdown=e=>{on=true;box.setPointerCapture(e.pointerId);at(e)}
  box.onpointermove=e=>{if(on)at(e)}
  box.onpointerup=box.onpointercancel=()=>{on=false}
- if(ui.pick)show();else $('found').textContent='Dotknij koloru na zdjęciu. Możesz przesuwać palec.'
+ if(ui.pick)show();else $('found').textContent=matchMedia('(pointer:fine)').matches?'Kliknij kolor na zdjęciu.':'Dotknij koloru na zdjęciu. Możesz przesuwać palec.'
 }
 const After={
  picker:pickColor,
@@ -668,7 +670,7 @@ addEventListener('submit',async e=>{
 function gate(forgot,mail=''){
  signed=null;for(const i of ['top','net','foot','nav','over'])$(i).innerHTML='';$('net').className=$('foot').className='';$('app').inert=false;$('nav').style.display='none';$('top').style.display='none';camera.stop()
  $('view').innerHTML=forgot?`<form class="login" id="forgot"><h2>Nowe hasło</h2><p>Wpisz swój e-mail. Wyślemy link do ustawienia nowego hasła.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><p class="err" id="err" role="alert"></p><button class="main">Wyślij link</button><div class="stack"><button type="button" class="sec" id="swap">Wróć</button></div></form>`
- :`<form class="login" id="login"><h1>grASIArnia</h1><p>Zaloguj się. Wystarczy raz na tym telefonie.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><label class="f">Hasło<input id="pw" type="password" required autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="main">Zaloguj się</button><div class="stack"><button type="button" class="link" style="text-align:center" id="swap">Nie pamiętam hasła</button></div></form>`
+ :`<form class="login" id="login"><h1>grASIArnia</h1><p>Zaloguj się. Wystarczy raz na tym urządzeniu.</p><label class="f">E-mail<input id="em" type="email" required autocomplete="username" value="${esc(mail)}"></label><label class="f">Hasło<input id="pw" type="password" required autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="main">Zaloguj się</button><div class="stack"><button type="button" class="link" style="text-align:center" id="swap">Nie pamiętam hasła</button></div></form>`
  $('swap').onclick=()=>gate(!forgot,$('em').value)
 }
 async function enter(id){
