@@ -2,6 +2,7 @@
 import * as store from './store.js'
 import {script} from './camera.js'
 import {base64} from './image.js'
+import {picture} from './logo.js'
 
 async function paper(title){
  await Promise.all([script('lib/pdf.js'),script('lib/qrcode.js')])
@@ -18,6 +19,8 @@ function qr(doc,box,x,y,size){
  for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))doc.rect(x+c*s,y+r*s,s+.015,s+.015,'F')
 }
 const clean=s=>String(s||'').replace(/\s+/g,' ').trim()
+
+const brand=(doc,logo)=>{doc.addImage(logo,'PNG',12,7,11,7.6,'logo');font(doc,11,35).text('grASIArnia',25,13.2)}
 
 export async function labels(boxes){
  const doc=await paper('grASIArnia – etykiety kartonów'),W=95,H=68
@@ -52,13 +55,13 @@ function footer(doc){
 }
 
 export async function contents(boxes,items,progress){
- const doc=await paper(boxes.length===1?'grASIArnia – karton '+boxes[0].id:'grASIArnia – zawartość kartonów')
+ const doc=await paper(boxes.length===1?'grASIArnia – karton '+boxes[0].id:'grASIArnia – zawartość kartonów'),logo=await picture()
  const total=items.length;let done=0,missing=0
  for(const [index,b] of boxes.entries()){
   if(index)doc.addPage()
   const here=items.filter(x=>x.box===b.id).sort((a,z)=>clean(a.name).localeCompare(clean(z.name),'pl')),out=here.filter(x=>x.out).length
   const header=()=>{
-   qr(doc,b.id,174,12,24);font(doc,9,90).text('grASIArnia',12,15)
+   qr(doc,b.id,174,12,24);brand(doc,logo)
    doc.setFont('helvetica','bold').setFontSize(28).setTextColor(25).text('Karton '+b.id,12,27)
    if(b.name)font(doc,14).text(font(doc,14).splitTextToSize(clean(b.name),92).slice(0,2),72,b.name.length>34?20:26,{lineHeightFactor:1.15})
    font(doc,10,65).text('Rzeczy: '+here.length+(out?'     W kartonie: '+(here.length-out)+'     Wyjęte: '+out:''),12,37);line(doc,42)
@@ -91,10 +94,10 @@ const cut=(doc,text,w,max)=>{
  return l
 }
 export async function session(s,items,progress){
- const doc=await paper('grASIArnia – '+clean(s.name)),n=items.length,CELL=41.25,PAD=1.5,GAP=3,END=277;let done=0,missing=0,top
+ const doc=await paper('grASIArnia – '+clean(s.name)),logo=await picture(),n=items.length,CELL=41.25,PAD=1.5,GAP=3,END=277;let done=0,missing=0,top
  const boxes=[...new Set(items.map(x=>x.box))].sort()
  const header=()=>{
-  font(doc,9,90).text('grASIArnia',12,15)
+  brand(doc,logo)
   let size=24;while(font(doc,size,25).getTextWidth(clean(s.name))>186&&size>12)size--
   doc.text(cut(doc,clean(s.name)||'Sesja',186,1),12,26)
   font(doc,10,65).text('Rzeczy: '+n+'     Kartony: '+boxes.length,12,34);line(doc,39);top=43

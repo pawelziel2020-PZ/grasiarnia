@@ -1,4 +1,5 @@
 // Ekrany i działania. Układ: Szukaj, Kartony, Skanuj, Sesje, Wyjęte.
+import {VIEW,SHAPES} from './logo.js'
 import {VERSION,SUPABASE_URL,SUPABASE_KEY} from './config.js'
 import * as store from './store.js'
 import * as camera from './camera.js'
@@ -39,8 +40,7 @@ const allColors=()=>[...palette.keys(),...store.colors().map(c=>c.id)]
 const colorName=c=>palette.has(c)?c:store.get('color',c)?.name||''
 const colorHex=c=>palette.get(c)||store.get('color',c)?.hex
 const withColor=c=>store.items().filter(x=>(x.colors||[]).includes(c))
-// Logo: aparat narysowany linią, grubość kreski ustawia style.css zależnie od wielkości.
-const BRAND='<svg class="logo" viewBox="14 0 417 288" aria-hidden="true"><path d="M25 81C33 64 48 52.5 67 52.5H134C151 52.5 160 44 168 30C176 16 185 10 201 10H266C282 10 291 16 298 30C306 45 315 52.5 331 52.5H380C405 52.5 421 68 421 93V268M28 257C36 271 48 279 64 279C98 279 109 245 120 196C131 135 165 72 235.5 72A102 102 0 1 1 138.5 202M235.5 114A59.5 59.5 0 0 1 295 173M78 44C78 36 82 33 89 33H103C110 33 114 36 114 44"/><path class="ink" d="M139 190L134.5 206L143 203Z"/><circle cx="235.5" cy="173.5" r="80"/><circle class="ink" cx="370" cy="89" r="4.5"/></svg><span>grASIArnia</span>'
+const BRAND=`<svg class="logo" viewBox="${VIEW}" aria-hidden="true">${SHAPES}</svg><span>grASIArnia</span>`
 const swatch=h=>`<i class="sw1" style="background:${h}"></i>`
 const dots=(act,list,on)=>list.map(c=>{const n=esc(colorName(c));return btn(act+':'+c,`<i style="background:${colorHex(c)}">${I(P.ok,20)}</i>`,'dot',`aria-label="${n}" title="${n}" aria-pressed="${on.includes(c)}"`)}).join('')
 const OWN_MAX=8
