@@ -29,9 +29,8 @@ export async function labels(boxes){
   const x=10+(at%2)*W,y=12.5+Math.floor(at/2)*H
   doc.setDrawColor(170).setLineWidth(.2).setLineDashPattern([2,2],0).rect(x,y,W,H).setLineDashPattern([],0)
   qr(doc,b.id,x+6,y+6,40)
-  doc.addImage(logo,'PNG',x+64.5,y+5,12,8.3,'logo')
-  font(doc,11,90).text('Karton',x+70.5,y+19,{align:'center'})
-  doc.setFont('helvetica','bold').setFontSize(68).setTextColor(20).text(b.id,x+70.5,y+40,{align:'center'})
+  doc.addImage(logo,'PNG',x+W-17,y+5,12,8.3,'logo')
+  doc.setFont('helvetica','bold').setFontSize(68).setTextColor(20).text(b.id,x+70.5,y+37,{align:'center'})
   const name=clean(b.name)
   if(name){
    let size=19,lines
